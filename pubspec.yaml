@@ -7,12 +7,24 @@ environment:
   sdk: ^3.10.3
 
 dependencies:
+  cloud_firestore: ^6.7.1
+  connectivity_plus: ^7.3.1
   cupertino_icons: ^1.0.9
+  dio: ^5.11.0
+  drift: ^2.34.3
+  drift_flutter: ^0.3.1
   dynamic_color: ^1.8.1
+  firebase_auth: ^6.5.6
+  firebase_core: ^4.12.1
+  firebase_messaging: ^16.4.3
   flutter:
     sdk: flutter
   flutter_riverpod: ^2.6.1
+  flutter_secure_storage: ^10.3.1
+  freezed_annotation: ^3.1.0
   go_router: ^17.3.0
+  google_sign_in: 6.3.0
+  json_annotation: 4.9.0
   riverpod_annotation: ^2.6.1
 
 dev_dependencies:
@@ -20,6 +32,9 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter
+  freezed: ^3.1.0
+  json_serializable: ^6.9.5
+  mocktail: ^1.0.5
   riverpod_generator: ^2.6.5
 
 flutter:

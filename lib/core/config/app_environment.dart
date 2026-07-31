@@ -32,6 +32,7 @@ final class AppEnvironment {
     required this.flavor,
     required this.apiBaseUrl,
     required this.enableNetworkLogging,
+    required this.enableFirebase,
   });
 
   /// Selects endpoints and safe defaults for the current deployment.
@@ -43,10 +44,13 @@ final class AppEnvironment {
   /// Enables diagnostic request logging only for non-production builds.
   final bool enableNetworkLogging;
 
+  /// Enables configured Firebase adapters instead of local development fakes.
+  final bool enableFirebase;
+
   /// Whether the application should avoid production-only diagnostic behavior.
   bool get isProduction => flavor == AppFlavor.prod;
 
-  /// Reads FLAVOR, API_BASE_URL, and ENABLE_NETWORK_LOGGING safely.
+  /// Reads compile-time defines while preserving safe local defaults.
   factory AppEnvironment.fromDartDefines() {
     const String flavorValue = String.fromEnvironment(
       'FLAVOR',
@@ -57,6 +61,10 @@ final class AppEnvironment {
       'ENABLE_NETWORK_LOGGING',
       defaultValue: true,
     );
+    const bool configuredFirebase = bool.fromEnvironment(
+      'ENABLE_FIREBASE',
+      defaultValue: false,
+    );
     final AppFlavor flavor = AppFlavor.fromValue(flavorValue);
 
     return AppEnvironment(
@@ -65,6 +73,7 @@ final class AppEnvironment {
       enableNetworkLogging: flavor == AppFlavor.prod
           ? false
           : configuredLogging,
+      enableFirebase: configuredFirebase,
     );
   }
 

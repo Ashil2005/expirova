@@ -6,9 +6,10 @@
 ## Phase 2
 - [x] Implement immutable validation domain types, Result/Failure primitives, and the DateValidationEngine test suite.
 
+## Phase 3
+- [x] Implement Drift local persistence, Dio transport policies, Firebase adapters, repository contracts, and data-layer tests.
+
 ## Remaining phases
-- [ ] Implement domain models and DateValidationEngine.
-- [ ] Implement persistence, networking, repositories, and adapters.
 - [ ] Implement scanner and dual-path recognition.
 - [ ] Implement remaining product features and accessible UI.
 - [ ] Add backend mock, API contract, and ESP32 skeleton.
