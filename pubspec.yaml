@@ -1,4 +1,4 @@
-﻿name: expiro
+name: expiro
 description: AI-assisted expiry-date recovery for degraded product packaging.
 publish_to: 'none'
 version: 0.1.0+1
@@ -23,7 +23,7 @@ dependencies:
   flutter_local_notifications: 19.5.0
   flutter_riverpod: ^2.6.1
   flutter_secure_storage: ^10.3.1
-  flutter_timezone: ^5.1.0
+  flutter_timezone: 5.1.0
   flutter_tts: ^4.2.5
   freezed_annotation: ^3.1.0
   go_router: ^17.3.0

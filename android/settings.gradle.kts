@@ -1,4 +1,13 @@
-﻿pluginManagement {
+﻿import org.gradle.api.GradleException
+import org.gradle.api.JavaVersion
+
+if (JavaVersion.current() != JavaVersion.VERSION_17) {
+    throw GradleException(
+        "Expiro Android builds require JDK 17. Set JAVA_HOME to a JDK 17 installation.",
+    )
+}
+
+pluginManagement {
     val flutterSdkPath =
         run {
             val properties = java.util.Properties()
