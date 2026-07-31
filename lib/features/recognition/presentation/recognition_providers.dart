@@ -11,22 +11,17 @@ import 'package:expiro/features/recognition/data/services/dual_path_expiry_recog
 import 'package:expiro/features/recognition/data/services/scanner_recognition_workflow.dart';
 import 'package:expiro/features/recognition/domain/expiry_recognition_service.dart';
 import 'package:expiro/features/recognition/domain/packaging_template_repository.dart';
-import 'package:expiro/features/recognition/domain/recognition_mode.dart';
 import 'package:expiro/features/recognition/domain/recognition_preferences.dart';
 import 'package:expiro/features/recognition/domain/recognition_strategy.dart';
+import 'package:expiro/features/settings/presentation/settings_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_mlkit_barcode_scanning/google_mlkit_barcode_scanning.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
-/// Supplies the default consented routing preferences until the settings repository overrides them.
+/// Exposes the persisted privacy and confidence controls to recognition workflows.
 final Provider<RecognitionPreferences> recognitionPreferencesProvider =
     Provider<RecognitionPreferences>((Ref ref) {
-      return RecognitionPreferences(
-        mode: RecognitionMode.balanced,
-        allowCloudProcessing: true,
-        cloudEscalationThreshold: 0.78,
-        confirmationThreshold: 0.8,
-      );
+      return ref.watch(userSettingsControllerProvider).recognitionPreferences;
     });
 
 /// Supplies barcode-derived packaging context without coupling screens to catalog storage.

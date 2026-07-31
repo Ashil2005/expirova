@@ -24,4 +24,21 @@ final class RecognitionPreferences {
 
   /// Requires human confirmation when validated expiry confidence falls below this score.
   final double confirmationThreshold;
+
+  /// Returns adjusted thresholds or privacy controls without mutating a shared preference object.
+  RecognitionPreferences copyWith({
+    RecognitionMode? mode,
+    bool? allowCloudProcessing,
+    double? cloudEscalationThreshold,
+    double? confirmationThreshold,
+  }) {
+    return RecognitionPreferences(
+      mode: mode ?? this.mode,
+      allowCloudProcessing: allowCloudProcessing ?? this.allowCloudProcessing,
+      cloudEscalationThreshold:
+          cloudEscalationThreshold ?? this.cloudEscalationThreshold,
+      confirmationThreshold:
+          confirmationThreshold ?? this.confirmationThreshold,
+    );
+  }
 }

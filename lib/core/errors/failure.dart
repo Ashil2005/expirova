@@ -1,5 +1,6 @@
 part 'failures/authentication_failure.dart';
 part 'failures/network_failure.dart';
+part 'failures/notification_failure.dart';
 part 'failures/recognition_failure.dart';
 part 'failures/storage_failure.dart';
 part 'failures/unexpected_failure.dart';

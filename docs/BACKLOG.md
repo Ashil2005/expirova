@@ -12,7 +12,9 @@
 ## Phase 4
 - [x] Implement camera burst capture, ML Kit fast path, FastAPI gateway, and confidence-aware dual-path recognition.
 
+## Phase 5
+- [x] Implement auth, inventory, reminders, station, feedback, settings, accessibility, and working feature UI.
+
 ## Remaining phases
-- [ ] Implement remaining product features and accessible UI.
 - [ ] Add backend mock, API contract, and ESP32 skeleton.
 - [ ] Complete test coverage, CI, and project documentation.
