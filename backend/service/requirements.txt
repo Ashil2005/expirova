@@ -1,0 +1,12 @@
+# Verified against PyPI and installed together on Windows/Python 3.12 on 2026-07-31.
+# PaddleOCR loads its model weights lazily at the first real OCR request.
+fastapi==0.141.1
+httpx==0.28.1
+jsonschema==4.26.0
+numpy==1.26.4
+opencv-contrib-python==4.10.0.84
+paddleocr==3.7.0
+paddlex[ocr-core]==3.7.2
+paddlepaddle==3.3.1
+Pillow==12.3.0
+uvicorn[standard]==0.52.0

@@ -1,0 +1,6 @@
+.venv/
+.package-inspection/
+__pycache__/
+*.py[cod]
+artifacts/
+results/
