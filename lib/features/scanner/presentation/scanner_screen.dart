@@ -1,19 +1,52 @@
+﻿import 'dart:async';
+
+import 'package:expiro/core/errors/failure.dart';
 import 'package:expiro/core/presentation/navigation/app_navigation_scaffold.dart';
 import 'package:expiro/core/presentation/navigation/app_navigation_section.dart';
+import 'package:expiro/core/result/result.dart';
 import 'package:expiro/core/router/routes/inventory_route.dart';
-import 'package:expiro/core/router/routes/recognition_route.dart';
+import 'package:expiro/features/recognition/domain/recognition_result.dart';
+import 'package:expiro/features/recognition/domain/scan_frame.dart';
+import 'package:expiro/features/recognition/presentation/recognition_providers.dart';
+import 'package:expiro/features/scanner/presentation/multi_frame_camera_capture_controller.dart';
+import 'package:expiro/features/scanner/presentation/scanner_camera_panel.dart';
+import 'package:expiro/features/scanner/presentation/scanner_recognition_result_card.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Introduces the capture workflow with clear, live-style recovery guidance.
-class ScannerScreen extends StatelessWidget {
+/// Provides live multi-frame capture and presents confidence-aware expiry recovery results.
+class ScannerScreen extends ConsumerStatefulWidget {
   /// Creates the scanner entry screen.
   const ScannerScreen({super.key});
 
-  /// Renders scan guidance that remains useful before camera integration lands.
+  @override
+  ConsumerState<ScannerScreen> createState() => _ScannerScreenState();
+}
+
+class _ScannerScreenState extends ConsumerState<ScannerScreen> {
+  MultiFrameCameraCaptureController? _camera;
+  RecognitionResult? _recognitionResult;
+  String? _errorMessage;
+  bool _isBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_openCamera());
+  }
+
+  @override
+  void dispose() {
+    final MultiFrameCameraCaptureController? camera = _camera;
+    if (camera != null) {
+      unawaited(camera.dispose());
+    }
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-
     return AppNavigationScaffold(
       title: 'Expiro',
       section: AppNavigationSection.scanner,
@@ -26,51 +59,29 @@ class ScannerScreen extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Scan a barcode, then capture several frames of the expiry label.',
+            'Scan the package and capture seven label frames for fusion.',
             style: Theme.of(context).textTheme.bodyLarge,
           ),
-          const SizedBox(height: 24),
-          Semantics(
-            label:
-                'Live scan guidance: hold steady, move closer, glare detected',
-            liveRegion: true,
-            child: Container(
-              height: 260,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                color: colorScheme.surfaceContainerHighest,
-              ),
-              child: Stack(
-                children: <Widget>[
-                  Center(
-                    child: Icon(
-                      Icons.center_focus_strong_outlined,
-                      color: colorScheme.primary,
-                      size: 88,
-                    ),
-                  ),
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: 16,
-                    child: _GuidanceOverlay(colorScheme: colorScheme),
-                  ),
-                ],
-              ),
-            ),
-          ),
           const SizedBox(height: 20),
-          Text(
-            'Capture confidence 74%',
-            style: Theme.of(context).textTheme.titleMedium,
+          ScannerCameraPanel(
+            camera: _camera,
+            errorMessage: _errorMessage,
+            colorScheme: colorScheme,
           ),
-          const SizedBox(height: 8),
-          const LinearProgressIndicator(value: 0.74),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
+          if (_recognitionResult != null) ...<Widget>[
+            ScannerRecognitionResultCard(result: _recognitionResult!),
+            const SizedBox(height: 16),
+          ],
           FilledButton.icon(
-            onPressed: () => const RecognitionRoute().go(context),
-            icon: const Icon(Icons.camera_alt_outlined),
-            label: const Text('Start guided capture'),
+            onPressed: _camera == null || _isBusy ? null : _captureAndRecognize,
+            icon: _isBusy
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.document_scanner_outlined),
+            label: Text(_isBusy ? 'Recovering expiry...' : 'Capture 7 frames'),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
@@ -82,55 +93,78 @@ class ScannerScreen extends StatelessWidget {
       ),
     );
   }
-}
 
-class _GuidanceOverlay extends StatelessWidget {
-  const _GuidanceOverlay({required this.colorScheme});
-
-  final ColorScheme colorScheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: colorScheme.inverseSurface.withValues(alpha: 0.88),
-      ),
-      child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
-          children: <Widget>[
-            _GuidanceChip(
-              label: 'Hold steady',
-              icon: Icons.pan_tool_alt_outlined,
-            ),
-            _GuidanceChip(label: 'Move closer', icon: Icons.zoom_in),
-            _GuidanceChip(
-              label: 'Glare detected',
-              icon: Icons.wb_sunny_outlined,
-            ),
-          ],
-        ),
-      ),
+  Future<void> _openCamera() async {
+    final Result<MultiFrameCameraCaptureController, RecognitionFailure> result =
+        await MultiFrameCameraCaptureController.open();
+    if (!mounted) {
+      result.fold(
+        onSuccess: (MultiFrameCameraCaptureController controller) {
+          unawaited(controller.dispose());
+        },
+        onFailure: (RecognitionFailure _) => null,
+      );
+      return;
+    }
+    result.fold(
+      onSuccess: (MultiFrameCameraCaptureController controller) {
+        setState(() {
+          _camera = controller;
+          _errorMessage = null;
+        });
+      },
+      onFailure: (RecognitionFailure failure) {
+        setState(() {
+          _errorMessage = failure.message;
+        });
+      },
     );
   }
-}
 
-class _GuidanceChip extends StatelessWidget {
-  const _GuidanceChip({required this.label, required this.icon});
-
-  final String label;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Chip(
-      avatar: Icon(icon, size: 16),
-      label: Text(label),
-      visualDensity: VisualDensity.compact,
+  Future<void> _captureAndRecognize() async {
+    final MultiFrameCameraCaptureController? camera = _camera;
+    if (camera == null) {
+      return;
+    }
+    setState(() {
+      _isBusy = true;
+      _errorMessage = null;
+    });
+    final Result<List<ScanFrame>, RecognitionFailure> captured = await camera
+        .captureBurst();
+    final Result<RecognitionResult, RecognitionFailure> recognized =
+        await captured.fold(
+          onSuccess: (List<ScanFrame> frames) async {
+            final workflow = await ref.read(
+              scannerRecognitionWorkflowProvider.future,
+            );
+            return workflow.recognizeBurst(
+              frames: frames,
+              preferences: ref.read(recognitionPreferencesProvider),
+            );
+          },
+          onFailure: (RecognitionFailure failure) async {
+            return FailureResult<RecognitionResult, RecognitionFailure>(
+              failure,
+            );
+          },
+        );
+    if (!mounted) {
+      return;
+    }
+    recognized.fold(
+      onSuccess: (RecognitionResult result) {
+        setState(() {
+          _recognitionResult = result;
+          _isBusy = false;
+        });
+      },
+      onFailure: (RecognitionFailure failure) {
+        setState(() {
+          _errorMessage = failure.message;
+          _isBusy = false;
+        });
+      },
     );
   }
 }
