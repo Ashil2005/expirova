@@ -1,6 +1,6 @@
-# ADR 0017: Stabilize the Android build toolchain
+# ADR 0018: Stabilize the Android build toolchain
 
-- Status: Accepted
+- Status: Accepted`n- Number correction: Renumbered from 0017 on 2026-07-31 so ADR 0017 can record the requested bounded toolchain experiment.
 - Date: 2026-07-31
 
 ## Context

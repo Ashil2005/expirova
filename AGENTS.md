@@ -113,14 +113,14 @@ flutter run --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=htt
 
 - Keep `domain/` Dart-only: import only the Dart SDK and existing local pure-Dart contracts. Never import Flutter, Riverpod, Drift, Dio, Firebase, or a plugin from a domain layer.
 - Return `Result<T, Failure>` across every layer boundary. Never throw exceptions across a layer boundary.
-- Keep Drift **without code generation**. Do not add `@DriftDatabase`, generated table classes, or `drift_dev`. Edit raw SQL in `lib/core/database/app_database.dart` and its part files, then update `test/core/database/app_database_schema_test.dart` and the migration test.
-- Use Riverpod 2 with `riverpod_generator`; do not introduce Riverpod 3 syntax or dependencies.
-- Keep routes as hand-written immutable descriptors in `lib/core/router/routes/`; there is no `go_router_builder`.
+- Keep the current Drift runtime-only raw-SQL baseline in `main`. Do not add `@DriftDatabase`, generated table classes, or `drift_dev` until an approved migration proves a compatible generator graph and data preservation; ADR 0017 records the current analyzer conflict. Edit raw SQL in `lib/core/database/app_database.dart` and its part files, then update `test/core/database/app_database_schema_test.dart` and the migration test.
+- Keep Riverpod 2 with `riverpod_generator` on `main` until a planned migration is approved. Riverpod 3 is not blocked by Flutter 3.38.4; the tested Riverpod generator 3 plus current Drift dev graph conflicts on analyzer ranges (ADR 0017).
+- Keep routes as hand-written immutable descriptors in `lib/core/router/routes/` on `main`. `go_router_builder` is an optional future migration, not a Flutter 3.27.4 prohibition; ADR 0017 did not independently resolve it because the combined experiment stopped earlier.
 - Keep every file near or below 300 lines, one public class per file, and Dartdoc on every public API explaining why it exists.
 - Keep every `Fake*` class as a working implementation. Never replace one with an empty method body or `UnimplementedError`.
 - Never commit secrets, `google-services.json`, `GoogleService-Info.plist`, signing keys, or real Firebase values.
 - Never add a `TODO` without a matching actionable entry in `docs/BACKLOG.md`.
-- Do not upgrade Flutter, Riverpod, Drift, routing, or notification dependencies without satisfying ADR 0016's go/no-go criteria and recording the resulting decision.
+- Do not upgrade Flutter, Riverpod, Drift, routing, or notification dependencies without satisfying ADR 0016's go/no-go criteria, reviewing ADR 0017's evidence, and recording the resulting decision.
 
 ## Done gate
 
