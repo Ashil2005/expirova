@@ -4,6 +4,17 @@
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val firebaseConfigPresent = listOf(
+    file("google-services.json"),
+    file("src/dev/google-services.json"),
+    file("src/staging/google-services.json"),
+    file("src/prod/google-services.json"),
+).any { config -> config.exists() }
+
+if (firebaseConfigPresent) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.expiro.expiro"
     compileSdk = flutter.compileSdkVersion

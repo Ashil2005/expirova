@@ -1,4 +1,4 @@
-name: expiro
+﻿name: expiro
 description: AI-assisted expiry-date recovery for degraded product packaging.
 publish_to: 'none'
 version: 0.1.0+1
@@ -38,6 +38,8 @@ dev_dependencies:
   build_runner: ^2.5.4
   flutter_lints: ^6.0.0
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   freezed: ^3.1.0
   json_serializable: ^6.9.5

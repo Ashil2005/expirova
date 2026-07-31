@@ -1,3 +1,4 @@
+import 'package:expiro/core/config/firebase_runtime_options.dart';
 import 'package:expiro/core/errors/failure.dart';
 import 'package:expiro/core/firebase/firebase_bootstrap.dart';
 import 'package:expiro/core/result/result.dart';
@@ -12,7 +13,14 @@ final class FirebaseCoreBootstrap implements FirebaseBootstrap {
   Future<Result<void, UnexpectedFailure>> initialize() async {
     try {
       if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp();
+        final FirebaseRuntimeOptions runtimeOptions =
+            FirebaseRuntimeOptions.fromDartDefines();
+        final FirebaseOptions? options = runtimeOptions.firebaseOptions;
+        if (options == null) {
+          await Firebase.initializeApp();
+        } else {
+          await Firebase.initializeApp(options: options);
+        }
       }
       return const Success<void, UnexpectedFailure>(null);
     } on FirebaseException catch (error) {

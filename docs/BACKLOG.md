@@ -17,4 +17,4 @@
 
 ## Remaining phases
 - [x] Add backend mock, API contract, and ESP32 skeleton.
-- [ ] Complete test coverage, CI, and project documentation.
+- [x] Complete test coverage, CI, and project documentation.
