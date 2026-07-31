@@ -3,6 +3,9 @@
 ## Phase 1
 - [x] Establish application structure, configuration, routing, theming, and dependency injection.
 
+## Phase 2
+- [x] Implement immutable validation domain types, Result/Failure primitives, and the DateValidationEngine test suite.
+
 ## Remaining phases
 - [ ] Implement domain models and DateValidationEngine.
 - [ ] Implement persistence, networking, repositories, and adapters.
