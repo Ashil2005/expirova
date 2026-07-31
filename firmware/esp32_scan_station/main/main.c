@@ -1,4 +1,4 @@
-﻿#include <inttypes.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -131,6 +131,10 @@ static esp_err_t initialise_camera(void) {
     if (sensor == NULL || sensor->id.PID != OV5640_PID) {
         ESP_LOGE(TAG, "Expected OV5640 autofocus sensor, detected a different camera.");
         return ESP_ERR_NOT_FOUND;
+    }
+    if (!esp_camera_af_is_supported(sensor)) {
+        ESP_LOGE(TAG, "The detected OV5640 does not expose a supported autofocus driver.");
+        return ESP_ERR_NOT_SUPPORTED;
     }
     const esp_camera_af_config_t autofocus = {
         .mode = ESP_CAMERA_AF_MODE_AUTO,

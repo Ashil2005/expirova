@@ -60,25 +60,14 @@ final class AppDatabase {
 
     await _connection.ensureOpen(const _RawSchemaConnectionUser());
     await _connection.runCustom('PRAGMA foreign_keys = ON');
-    await _connection.runCustom('''
-      CREATE TABLE IF NOT EXISTS schema_metadata (
-        id INTEGER PRIMARY KEY CHECK (id = 1),
-        schema_version INTEGER NOT NULL
-      )
-    ''');
-    await _connection.runCustom('''
-      INSERT OR IGNORE INTO schema_metadata (id, schema_version)
-      VALUES (1, $_schemaVersion)
-    ''');
-    await _connection.runCustom(
-      'UPDATE schema_metadata SET schema_version = $_schemaVersion WHERE id = 1',
-    );
-    await _createInventoryTable();
-    await _createOfflineOperationTable();
-    await _createPreferencesTable();
-    await _createRemindersTable();
-    await _createFeedbackTable();
-    await _createStationTables();
+    await _createSchemaMetadataTable();
+    final int? storedVersion = await _readSchemaVersion();
+    if (storedVersion == null) {
+      await _createCurrentSchema();
+      await _writeSchemaVersion(_schemaVersion);
+    } else {
+      await _migrateToCurrentSchema(storedVersion);
+    }
     _initialized = true;
   }
 
@@ -90,6 +79,76 @@ final class AppDatabase {
     await _feedbackChanges.close();
     await _stationChanges.close();
     await _connection.close();
+  }
+
+  Future<void> _createSchemaMetadataTable() {
+    return _connection.runCustom('''
+      CREATE TABLE IF NOT EXISTS schema_metadata (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        schema_version INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  Future<int?> _readSchemaVersion() async {
+    final List<Map<String, Object?>> rows = await _connection.runSelect(
+      'SELECT schema_version FROM schema_metadata WHERE id = 1',
+      const <Object?>[],
+    );
+    if (rows.isEmpty) {
+      return null;
+    }
+    final Object? value = rows.single['schema_version'];
+    return value is num ? value.toInt() : null;
+  }
+
+  Future<void> _writeSchemaVersion(int version) {
+    return _connection.runCustom(
+      '''
+      INSERT INTO schema_metadata (id, schema_version) VALUES (1, ?)
+      ON CONFLICT(id) DO UPDATE SET schema_version = excluded.schema_version
+      ''',
+      <Object?>[version],
+    );
+  }
+
+  Future<void> _migrateToCurrentSchema(int storedVersion) async {
+    if (storedVersion < 1 || storedVersion > _schemaVersion) {
+      throw StateError(
+        'Unsupported local schema version $storedVersion; expected 1-$_schemaVersion.',
+      );
+    }
+
+    int currentVersion = storedVersion;
+    while (currentVersion < _schemaVersion) {
+      switch (currentVersion) {
+        case 1:
+          await _migrateVersionOneToTwo();
+          currentVersion = 2;
+          break;
+        default:
+          throw StateError(
+            'No migration is defined from version $currentVersion.',
+          );
+      }
+      await _writeSchemaVersion(currentVersion);
+    }
+    await _createCurrentSchema();
+  }
+
+  Future<void> _migrateVersionOneToTwo() async {
+    await _createRemindersTable();
+    await _createFeedbackTable();
+    await _createStationTables();
+  }
+
+  Future<void> _createCurrentSchema() async {
+    await _createInventoryTable();
+    await _createOfflineOperationTable();
+    await _createPreferencesTable();
+    await _createRemindersTable();
+    await _createFeedbackTable();
+    await _createStationTables();
   }
 
   Future<void> _createInventoryTable() {

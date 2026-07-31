@@ -1,4 +1,4 @@
-﻿# ESP32-S3 Expiro Scan Station
+# ESP32-S3 Expiro Scan Station
 
 This ESP-IDF skeleton drives an OV5640 autofocus camera, a cross-polarized PWM LED ring, SoftAP Wi-Fi provisioning, and JPEG uploads to the Expiro backend contract.
 
@@ -43,3 +43,8 @@ X-Capture-Id: capture-<random>
 ```
 
 The endpoint is documented in `openapi.yaml` and implemented by `backend/mock`. Start the mock before flashing for a lab demonstration. The mock returns provisional fixtures; it does not execute the final YOLOv8, enhancement, frame-fusion, or PaddleOCR pipeline.
+## Autofocus API verification
+
+The component is exact-pinned to `espressif/esp32-camera` 2.1.6. On 2026-07-31, the official `v2.1.6` source tree declared `esp_camera_af.h`, `esp_camera_af_init`, `esp_camera_af_trigger`, and `esp_camera_af_wait`, including the `esp_camera_af_config_t` fields used by `main.c`. The firmware also checks `esp_camera_af_is_supported` before initialization.
+
+This verifies the source-level API only. ESP-IDF was not installed on the verification machine, and no ESP32-S3 or OV5640 has been compiled, flashed, or focused with this project. Complete `idf.py build flash monitor` on the target board before treating autofocus as hardware-verified.
