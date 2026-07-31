@@ -1,0 +1,87 @@
+﻿menu "Expiro scan station"
+
+config EXPIRO_STATION_ID
+    string "Station identifier"
+    default "station-demo-001"
+
+config EXPIRO_BACKEND_URL
+    string "Backend base URL"
+    default "http://192.168.1.10:8000"
+
+config EXPIRO_PROVISIONING_POP
+    string "Wi-Fi provisioning proof of possession"
+    default "replace-during-provisioning"
+
+config EXPIRO_LED_RING_GPIO
+    int "LED ring MOSFET PWM GPIO"
+    default 48
+
+config EXPIRO_CAPTURE_INTERVAL_MS
+    int "Capture interval in milliseconds"
+    default 5000
+
+config EXPIRO_CAM_PIN_PWDN
+    int "OV5640 PWDN GPIO (-1 when not wired)"
+    default -1
+
+config EXPIRO_CAM_PIN_RESET
+    int "OV5640 RESET GPIO (-1 for software reset)"
+    default -1
+
+config EXPIRO_CAM_PIN_XCLK
+    int "OV5640 XCLK GPIO"
+    default -1
+
+config EXPIRO_CAM_PIN_SIOD
+    int "OV5640 SCCB SDA GPIO"
+    default -1
+
+config EXPIRO_CAM_PIN_SIOC
+    int "OV5640 SCCB SCL GPIO"
+    default -1
+
+config EXPIRO_CAM_PIN_D0
+    int "OV5640 D0 GPIO"
+    default -1
+
+config EXPIRO_CAM_PIN_D1
+    int "OV5640 D1 GPIO"
+    default -1
+
+config EXPIRO_CAM_PIN_D2
+    int "OV5640 D2 GPIO"
+    default -1
+
+config EXPIRO_CAM_PIN_D3
+    int "OV5640 D3 GPIO"
+    default -1
+
+config EXPIRO_CAM_PIN_D4
+    int "OV5640 D4 GPIO"
+    default -1
+
+config EXPIRO_CAM_PIN_D5
+    int "OV5640 D5 GPIO"
+    default -1
+
+config EXPIRO_CAM_PIN_D6
+    int "OV5640 D6 GPIO"
+    default -1
+
+config EXPIRO_CAM_PIN_D7
+    int "OV5640 D7 GPIO"
+    default -1
+
+config EXPIRO_CAM_PIN_VSYNC
+    int "OV5640 VSYNC GPIO"
+    default -1
+
+config EXPIRO_CAM_PIN_HREF
+    int "OV5640 HREF GPIO"
+    default -1
+
+config EXPIRO_CAM_PIN_PCLK
+    int "OV5640 PCLK GPIO"
+    default -1
+
+endmenu
