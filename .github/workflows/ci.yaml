@@ -1,4 +1,4 @@
-﻿name: CI
+name: CI
 
 on:
   pull_request:
@@ -22,7 +22,7 @@ jobs:
       - uses: subosito/flutter-action@v2.23.0
         with:
           channel: stable
-          flutter-version: '3.27.4'
+          flutter-version: '3.38.4'
           cache: true
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed .
@@ -39,7 +39,7 @@ jobs:
       - uses: subosito/flutter-action@v2.23.0
         with:
           channel: stable
-          flutter-version: '3.27.4'
+          flutter-version: '3.38.4'
           cache: true
       - run: flutter pub get
       - uses: reactivecircus/android-emulator-runner@v2.38.0

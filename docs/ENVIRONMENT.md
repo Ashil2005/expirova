@@ -8,7 +8,7 @@ The `devDebug` Android APK was built successfully on 2026-07-31 with:
 flutter build apk --debug --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://10.0.2.2:8000 --dart-define=ENABLE_FIREBASE=false
 ```
 
-Artifact: `build/app/outputs/flutter-apk/app-dev-debug.apk` (221,232,828 bytes at build time).
+Artifact: `build/app/outputs/flutter-apk/app-dev-debug.apk` (246,572,929 bytes at build time).
 
 ## Version matrix
 
@@ -36,6 +36,7 @@ The first line of `android/gradle.properties` had a UTF-8 byte-order mark, so Gr
 `flutter_timezone` 5.1.0 declares a legacy AGP 7.3.0 buildscript dependency. Its missing artifacts made an offline configuration check fail; a one-time online Gradle resolution completed successfully, after which the clean APK build passed. This is not a claim that the plugin is modern; it is an identified compatibility risk.
 
 The Flutter directory name still contains `flutter_windows_3.27.4-stable`, but `flutter doctor -v` proves that its installed SDK contents are Flutter 3.38.4. Do not infer the SDK version from the directory name.
+
 ## Full `flutter doctor -v` output
 
 ```text
