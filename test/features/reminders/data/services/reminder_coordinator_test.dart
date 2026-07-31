@@ -27,6 +27,9 @@ void main() {
   setUp(() {
     repository = _MockReminderRepository();
     scheduler = _MockNotificationScheduler();
+    when(
+      () => scheduler.requestPermission(),
+    ).thenAnswer((_) async => const Success<bool, NotificationFailure>(true));
     coordinator = ReminderCoordinator(
       repository: repository,
       scheduler: scheduler,
@@ -86,8 +89,33 @@ void main() {
       restored.fold(onSuccess: (_) => true, onFailure: (_) => false),
       isTrue,
     );
+    verify(() => scheduler.requestPermission()).called(2);
     verify(() => scheduler.schedule(any())).called(greaterThanOrEqualTo(3));
   });
+
+  test(
+    'does not create a durable reminder when Android denies notifications',
+    () async {
+      when(() => scheduler.requestPermission()).thenAnswer(
+        (_) async => const Success<bool, NotificationFailure>(false),
+      );
+
+      final denied = await coordinator.scheduleForInventoryItem(
+        item: _item(),
+        now: DateTime.utc(2026, 7, 31),
+      );
+
+      expect(
+        denied.fold(
+          onSuccess: (_) => '',
+          onFailure: (Failure failure) => failure.code,
+        ),
+        'notification_permission_denied',
+      );
+      verifyNever(() => repository.save(any()));
+      verifyNever(() => scheduler.schedule(any()));
+    },
+  );
 
   test('returns typed failures from local and platform side effects', () async {
     when(() => repository.save(any())).thenAnswer(
@@ -102,7 +130,7 @@ void main() {
     expect(
       saveFailed.fold(
         onSuccess: (_) => '',
-        onFailure: (failure) => failure.code,
+        onFailure: (Failure failure) => failure.code,
       ),
       'disk_full',
     );
@@ -122,7 +150,7 @@ void main() {
     expect(
       scheduleFailed.fold(
         onSuccess: (_) => '',
-        onFailure: (failure) => failure.code,
+        onFailure: (Failure failure) => failure.code,
       ),
       'notifications_denied',
     );
@@ -136,7 +164,7 @@ void main() {
     expect(
       readFailed.fold(
         onSuccess: (_) => '',
-        onFailure: (failure) => failure.code,
+        onFailure: (Failure failure) => failure.code,
       ),
       'reminder_read_failed',
     );

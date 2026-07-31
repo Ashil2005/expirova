@@ -79,3 +79,29 @@ The Flutter directory name still contains `flutter_windows_3.27.4-stable`, but `
 
 ! Doctor found issues in 1 category.
 ```
+## Phase 9 APK size verification
+
+**Measured on 2026-07-31.** The previous universal debug artifact was `246,572,929` bytes (`235.15 MiB`). The following artifacts were built from the `dev` flavor with `FLAVOR=dev`, `API_BASE_URL=http://10.0.2.2:8000`, and `ENABLE_FIREBASE=false`:
+
+| Artifact | Command shape | Exact bytes | MiB | Verification status |
+| --- | --- | ---: | ---: | --- |
+| Universal debug (before split guidance) | `--debug` | 246,572,929 | 235.15 | Built in Phase 8 |
+| Arm64 debug | `--debug --split-per-abi --target-platform android-arm64` | 120,706,821 | 115.11 | Built and debug-signed |
+| Universal release | `--release` | 111,843,510 | 106.66 | Built; unsigned |
+| Arm64 release | `--release --split-per-abi --target-platform android-arm64` | 43,520,803 | 41.50 | Built; unsigned |
+
+The arm64-only debug artifact is `115.11 MiB` (51.05% smaller than the original universal debug APK). The arm64 release file is the honest **target-device delivery artifact size** for a modern arm64 Android phone: `41.50 MiB`, an 82.35% reduction from the old universal debug APK. Physical-device installed-storage usage has **not** been measured, so this repository does not claim a more precise installed footprint. The checked arm64 release is intentionally unsigned (`apksigner verify` reports no signature); install the debug arm64 artifact for a demo or sign a release APK locally with an uncommitted keystore.
+
+Use a split build for a physical phone. This SDK accepts the following arm64-only command:
+
+```powershell
+flutter build apk --release --split-per-abi --target-platform android-arm64 --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://<LAN-IP>:8000 --dart-define=ENABLE_FIREBASE=false
+```
+
+The produced path is `build/app/outputs/flutter-apk/app-arm64-v8a-dev-release.apk`. Use `--debug` in the same command when a locally signed, directly installable student-demo build is required. The `dev` Android manifest alone permits cleartext HTTP so a physical phone can reach a workstation FastAPI service on its LAN address; `staging` and `prod` do not opt into that exception.
+
+### ML Kit packaging result
+
+`google_mlkit_text_recognition` resolves to `0.16.0`. Its Android Gradle file declares only `com.google.mlkit:text-recognition:16.0.1` as an `implementation`; Chinese, Devanagari, Japanese, and Korean recognizers are `compileOnly`. Expiro creates `TextRecognizer(script: TextRecognitionScript.latin)` only, so the app is genuinely Latin-only and does not package those four script models.
+
+The plugin's Kotlin wrapper still contains branches referencing the optional script classes. Release R8 therefore failed before Phase 9 with exactly those eight missing classes. `android/app/proguard-rules.pro` contains the Android Gradle Plugin-generated `-dontwarn` rules for only those optional branches. A future change to a non-Latin script must add the matching ML Kit dependency and remove the relevant suppression; otherwise that script would fail at runtime. The remaining debug bulk is expected: `kernel_blob.bin` (`75.96 MiB`) and the Vulkan validation layer (`14.55 MiB`) are debug-only, while universal release packages all three ABI native libraries.

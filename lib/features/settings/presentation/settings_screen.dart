@@ -3,6 +3,7 @@ import 'package:expiro/core/presentation/navigation/app_navigation_scaffold.dart
 import 'package:expiro/core/presentation/navigation/app_navigation_section.dart';
 import 'package:expiro/core/result/result.dart';
 import 'package:expiro/core/router/routes/accessibility_route.dart';
+import 'package:expiro/core/router/routes/diagnostics_route.dart';
 import 'package:expiro/core/router/routes/feedback_route.dart';
 import 'package:expiro/features/recognition/domain/recognition_mode.dart';
 import 'package:expiro/features/settings/data/services/inventory_export_service.dart';
@@ -197,6 +198,15 @@ class SettingsScreen extends ConsumerWidget {
             subtitle: const Text('Review low-confidence corrections'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => const FeedbackRoute().go(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.health_and_safety_outlined),
+            title: const Text('Device diagnostics'),
+            subtitle: const Text(
+              'Copy live camera, database, and service status',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => const DiagnosticsRoute().go(context),
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(

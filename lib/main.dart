@@ -1,9 +1,11 @@
 import 'package:expiro/app/expiro_app.dart';
 import 'package:expiro/core/config/app_environment.dart';
 import 'package:expiro/core/di/app_environment_provider.dart';
+import 'package:expiro/core/di/firebase_runtime_provider.dart';
 import 'package:expiro/core/firebase/fake_firebase_bootstrap.dart';
 import 'package:expiro/core/firebase/firebase_bootstrap.dart';
 import 'package:expiro/core/firebase/firebase_core_bootstrap.dart';
+import 'package:expiro/core/firebase/firebase_runtime_state.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,16 +20,26 @@ Future<void> main() async {
     onSuccess: (void _) => true,
     onFailure: (_) => false,
   );
+  final bool firebaseInitialized =
+      configuredEnvironment.enableFirebase && firebaseReady;
   final AppEnvironment runtimeEnvironment = AppEnvironment(
     flavor: configuredEnvironment.flavor,
     apiBaseUrl: configuredEnvironment.apiBaseUrl,
     enableNetworkLogging: configuredEnvironment.enableNetworkLogging,
-    enableFirebase: configuredEnvironment.enableFirebase && firebaseReady,
+    enableFirebase: firebaseInitialized,
   );
 
   runApp(
     ProviderScope(
-      overrides: [appEnvironmentProvider.overrideWithValue(runtimeEnvironment)],
+      overrides: <Override>[
+        appEnvironmentProvider.overrideWithValue(runtimeEnvironment),
+        firebaseRuntimeStateProvider.overrideWithValue(
+          FirebaseRuntimeState(
+            enabledByConfiguration: configuredEnvironment.enableFirebase,
+            initialized: firebaseInitialized,
+          ),
+        ),
+      ],
       child: const ExpiroApp(),
     ),
   );

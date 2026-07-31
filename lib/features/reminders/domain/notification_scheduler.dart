@@ -7,6 +7,9 @@ abstract interface class NotificationScheduler {
   /// Requests platform notification permission only after a user-initiated action.
   Future<Result<bool, NotificationFailure>> requestPermission();
 
+  /// Counts native schedules so diagnostics reflects the platform rather than local intent.
+  Future<Result<int, NotificationFailure>> scheduledCount();
+
   /// Schedules one reminder using its effective timezone-aware due instant.
   Future<Result<void, NotificationFailure>> schedule(ExpiryReminder reminder);
 

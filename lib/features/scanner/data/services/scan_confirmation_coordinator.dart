@@ -9,13 +9,14 @@ import 'package:expiro/features/recognition/domain/recognition_result.dart';
 import 'package:expiro/features/reminders/data/services/reminder_coordinator.dart';
 import 'package:expiro/features/reminders/domain/expiry_reminder.dart';
 
-/// Summarizes one confirmed scan save without hiding partial notification side effects.
+/// Summarizes one confirmed scan without hiding notification-permission outcomes.
 final class ScanConfirmationOutcome {
   /// Creates an immutable record of inventory, feedback, and reminder handling decisions.
   const ScanConfirmationOutcome({
     required this.item,
     required this.feedbackCaptured,
     required this.reminderScheduled,
+    this.reminderFailure,
   });
 
   /// Supplies the locally authoritative inventory item created by the confirmation.
@@ -26,6 +27,9 @@ final class ScanConfirmationOutcome {
 
   /// Indicates whether a local expiry reminder was successfully created and scheduled.
   final bool reminderScheduled;
+
+  /// Preserves a non-fatal notification failure after inventory has been saved safely.
+  final Failure? reminderFailure;
 }
 
 /// Coordinates user confirmation with inventory, feedback, and reminder feature boundaries.
@@ -91,6 +95,7 @@ final class ScanConfirmationCoordinator {
       return FailureResult<ScanConfirmationOutcome, Failure>(saveFailure);
     }
     bool reminderScheduled = false;
+    Failure? reminderFailure;
     if (notificationsEnabled) {
       final Result<ExpiryReminder, Failure> reminder =
           await _reminderCoordinator.scheduleForInventoryItem(
@@ -99,7 +104,10 @@ final class ScanConfirmationCoordinator {
           );
       reminderScheduled = reminder.fold(
         onSuccess: (ExpiryReminder _) => true,
-        onFailure: (Failure _) => false,
+        onFailure: (Failure failure) {
+          reminderFailure = failure;
+          return false;
+        },
       );
     }
     return Success<ScanConfirmationOutcome, Failure>(
@@ -107,6 +115,7 @@ final class ScanConfirmationCoordinator {
         item: item,
         feedbackCaptured: feedbackCaptured,
         reminderScheduled: reminderScheduled,
+        reminderFailure: reminderFailure,
       ),
     );
   }

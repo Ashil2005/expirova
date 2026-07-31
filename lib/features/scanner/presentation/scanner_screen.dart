@@ -1,22 +1,24 @@
 import 'dart:async';
 
+import 'package:expiro/core/di/failure_recorder_provider.dart';
+import 'package:expiro/core/di/permission_providers.dart';
 import 'package:expiro/core/errors/failure.dart';
+import 'package:expiro/core/permissions/app_permission_status.dart';
 import 'package:expiro/core/presentation/navigation/app_navigation_scaffold.dart';
 import 'package:expiro/core/presentation/navigation/app_navigation_section.dart';
 import 'package:expiro/core/result/result.dart';
 import 'package:expiro/core/router/routes/inventory_route.dart';
-import 'package:expiro/features/accessibility/domain/accessibility_announcement.dart';
-import 'package:expiro/features/accessibility/domain/accessibility_service.dart';
 import 'package:expiro/features/accessibility/presentation/accessibility_providers.dart';
 import 'package:expiro/features/recognition/domain/recognition_result.dart';
-import 'package:expiro/features/recognition/domain/scan_frame.dart';
 import 'package:expiro/features/recognition/presentation/recognition_providers.dart';
 import 'package:expiro/features/scanner/data/services/scan_confirmation_coordinator.dart';
 import 'package:expiro/features/scanner/presentation/multi_frame_camera_capture_controller.dart';
-import 'package:expiro/features/scanner/presentation/scanner_camera_panel.dart';
+import 'package:expiro/features/scanner/presentation/scanner_burst_recognizer.dart';
+import 'package:expiro/features/scanner/presentation/scanner_camera_access_section.dart';
+import 'package:expiro/features/scanner/presentation/scanner_confirmation_message.dart';
 import 'package:expiro/features/scanner/presentation/scanner_confirmation_providers.dart';
 import 'package:expiro/features/scanner/presentation/scanner_recognition_result_card.dart';
-import 'package:expiro/features/settings/domain/user_settings.dart';
+import 'package:expiro/features/scanner/presentation/scanner_recognition_support.dart';
 import 'package:expiro/features/settings/presentation/settings_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,31 +32,40 @@ class ScannerScreen extends ConsumerStatefulWidget {
   ConsumerState<ScannerScreen> createState() => _ScannerScreenState();
 }
 
-class _ScannerScreenState extends ConsumerState<ScannerScreen> {
+class _ScannerScreenState extends ConsumerState<ScannerScreen>
+    with WidgetsBindingObserver {
   MultiFrameCameraCaptureController? _camera;
   RecognitionResult? _recognitionResult;
+  AppPermissionStatus _cameraPermission = AppPermissionStatus.unknown;
   String? _errorMessage;
   bool _isBusy = false;
   bool _isSaving = false;
+  bool _isRequestingCamera = false;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_openCamera());
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_refreshCameraPermission(openWhenGranted: true));
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     final MultiFrameCameraCaptureController? camera = _camera;
-    if (camera != null) {
-      unawaited(camera.dispose());
-    }
+    if (camera != null) unawaited(camera.dispose());
     super.dispose();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshCameraPermission(openWhenGranted: true));
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return AppNavigationScaffold(
       title: 'Expiro',
       section: AppNavigationSection.scanner,
@@ -71,12 +82,15 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
             style: Theme.of(context).textTheme.bodyLarge,
           ),
           const SizedBox(height: 20),
-          ScannerCameraPanel(
+          ScannerCameraAccessSection(
             camera: _camera,
+            permission: _cameraPermission,
             errorMessage: _errorMessage,
-            colorScheme: colorScheme,
+            isRequesting: _isRequestingCamera,
+            onRequest: _requestCamera,
+            onOpenSettings: _openCameraSettings,
+            onRetry: _openCamera,
           ),
-          const SizedBox(height: 16),
           if (_recognitionResult != null) ...<Widget>[
             ScannerRecognitionResultCard(
               result: _recognitionResult!,
@@ -106,7 +120,59 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
     );
   }
 
+  Future<void> _refreshCameraPermission({required bool openWhenGranted}) async {
+    final AppPermissionStatus status = await ref
+        .read(appPermissionGatewayProvider)
+        .cameraStatus();
+    if (!mounted) return;
+    setState(() => _cameraPermission = status);
+    if (openWhenGranted &&
+        status == AppPermissionStatus.granted &&
+        _camera == null) {
+      await _openCamera();
+    }
+  }
+
+  Future<void> _requestCamera() async {
+    if (_isRequestingCamera) {
+      return;
+    }
+    setState(() {
+      _isRequestingCamera = true;
+      _errorMessage = null;
+    });
+    final AppPermissionStatus status = await ref
+        .read(appPermissionGatewayProvider)
+        .requestCamera();
+    if (!mounted) return;
+    setState(() {
+      _cameraPermission = status;
+      _isRequestingCamera = false;
+    });
+    if (status == AppPermissionStatus.granted) {
+      await _openCamera();
+    }
+  }
+
+  Future<void> _openCameraSettings() async {
+    final bool opened = await ref
+        .read(appPermissionGatewayProvider)
+        .openSettings();
+    if (!mounted || opened) return;
+    setState(
+      () => _errorMessage =
+          'Android settings could not be opened from this device.',
+    );
+  }
+
   Future<void> _openCamera() async {
+    if (_camera != null || _isRequestingCamera) {
+      return;
+    }
+    setState(() {
+      _isRequestingCamera = true;
+      _errorMessage = null;
+    });
     final Result<MultiFrameCameraCaptureController, RecognitionFailure> result =
         await MultiFrameCameraCaptureController.open();
     if (!mounted) {
@@ -123,11 +189,14 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
         setState(() {
           _camera = controller;
           _errorMessage = null;
+          _isRequestingCamera = false;
         });
       },
       onFailure: (RecognitionFailure failure) {
+        _recordFailure(failure);
         setState(() {
           _errorMessage = failure.message;
+          _isRequestingCamera = false;
         });
       },
     );
@@ -142,37 +211,30 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
       _isBusy = true;
       _errorMessage = null;
     });
-    final Result<List<ScanFrame>, RecognitionFailure> captured = await camera
-        .captureBurst();
+    final workflow = await ref.read(scannerRecognitionWorkflowProvider.future);
     final Result<RecognitionResult, RecognitionFailure> recognized =
-        await captured.fold(
-          onSuccess: (List<ScanFrame> frames) async {
-            final workflow = await ref.read(
-              scannerRecognitionWorkflowProvider.future,
-            );
-            return workflow.recognizeBurst(
-              frames: frames,
-              preferences: ref.read(recognitionPreferencesProvider),
-            );
-          },
-          onFailure: (RecognitionFailure failure) async {
-            return FailureResult<RecognitionResult, RecognitionFailure>(
-              failure,
-            );
-          },
+        await ScannerBurstRecognizer.recognize(
+          camera: camera,
+          workflow: workflow,
+          preferences: ref.read(recognitionPreferencesProvider),
         );
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
     recognized.fold(
       onSuccess: (RecognitionResult result) {
         setState(() {
           _recognitionResult = result;
           _isBusy = false;
         });
-        unawaited(_announceRecognition(result));
+        unawaited(
+          ScannerRecognitionSupport.announce(
+            result: result,
+            service: ref.read(accessibilityServiceProvider),
+            settings: ref.read(userSettingsControllerProvider),
+          ),
+        );
       },
       onFailure: (RecognitionFailure failure) {
+        _recordFailure(failure);
         setState(() {
           _errorMessage = failure.message;
           _isBusy = false;
@@ -186,14 +248,15 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
     if (recognition == null) {
       return;
     }
-    final DateTime? expiry = await _chooseConfirmedDate(recognition);
+    final DateTime? expiry =
+        await ScannerRecognitionSupport.chooseConfirmedDate(
+          context: context,
+          recognition: recognition,
+        );
     if (expiry == null || !mounted) {
       return;
     }
-    setState(() {
-      _isSaving = true;
-    });
-    final UserSettings settings = ref.read(userSettingsControllerProvider);
+    setState(() => _isSaving = true);
     final ScanConfirmationCoordinator coordinator = await ref.read(
       scannerConfirmationCoordinatorProvider.future,
     );
@@ -202,88 +265,31 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
           recognition: recognition,
           confirmedExpiryDate: expiry,
           now: DateTime.now(),
-          notificationsEnabled: settings.notificationsEnabled,
+          notificationsEnabled: ref
+              .read(userSettingsControllerProvider)
+              .notificationsEnabled,
         );
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _isSaving = false;
-    });
+    if (!mounted) return;
+    setState(() => _isSaving = false);
     final String message = outcome.fold(
       onSuccess: (ScanConfirmationOutcome summary) {
-        if (summary.feedbackCaptured) {
-          return 'Added to inventory and queued anonymized correction feedback.';
+        final Failure? reminderFailure = summary.reminderFailure;
+        if (reminderFailure != null) {
+          _recordFailure(reminderFailure);
         }
-        return summary.reminderScheduled
-            ? 'Added to inventory with an expiry reminder.'
-            : 'Added to inventory.';
+        return ScannerConfirmationMessage.from(summary);
       },
-      onFailure: (Failure failure) => failure.message,
+      onFailure: (Failure failure) {
+        _recordFailure(failure);
+        return failure.message;
+      },
     );
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<DateTime?> _chooseConfirmedDate(RecognitionResult recognition) async {
-    if (!recognition.requiresConfirmation && recognition.expiryDate != null) {
-      return recognition.expiryDate;
-    }
-    final DateTime now = DateTime.now();
-    final DateTime suggested = recognition.expiryDate?.toLocal() ?? now;
-    final DateTime initial = suggested.isBefore(DateTime(now.year - 1))
-        ? now
-        : suggested.isAfter(DateTime(now.year + 30))
-        ? now
-        : suggested;
-    return showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 30),
-      helpText: 'Confirm expiry date',
-    );
-  }
-
-  Future<void> _announceRecognition(RecognitionResult result) async {
-    final UserSettings settings = ref.read(userSettingsControllerProvider);
-    final String date = result.expiryDate == null
-        ? 'No expiry date was recovered. Please confirm a date manually.'
-        : 'Expiry recovered: ${_dateLabel(result.expiryDate!)}. '
-              'Confidence ${(result.confidence * 100).round()} percent.';
-    final AccessibilityService service = ref.read(accessibilityServiceProvider);
-    await service.announce(
-      announcement: AccessibilityAnnouncement(
-        message: date,
-        isSuccess: result.expiryDate != null,
-      ),
-      textToSpeechEnabled: settings.textToSpeechEnabled,
-      hapticFeedbackEnabled: settings.hapticFeedbackEnabled,
-    );
-  }
-
-  String _dateLabel(DateTime value) {
-    final DateTime local = value.toLocal();
-    return '${local.day.toString().padLeft(2, '0')} '
-        '${_monthName(local.month)} ${local.year}';
-  }
-
-  String _monthName(int month) {
-    const List<String> months = <String>[
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-    return months[month - 1];
+  void _recordFailure(Failure failure) {
+    ref.read(failureRecorderProvider).record(failure);
   }
 }

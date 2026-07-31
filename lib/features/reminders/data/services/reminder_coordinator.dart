@@ -22,24 +22,34 @@ final class ReminderCoordinator {
   /// Supplies the schedule rule used when a successful scan creates an inventory item.
   final ReminderSchedulePolicy policy;
 
-  /// Saves and schedules a warning for a newly recognized inventory item.
+  /// Requests access before persisting and scheduling a warning for a newly recognized item.
   Future<Result<ExpiryReminder, Failure>> scheduleForInventoryItem({
     required InventoryItem item,
     required DateTime now,
   }) async {
-    final ExpiryReminder reminder = policy.createFor(item: item, now: now);
-    final Result<void, StorageFailure> saved = await _repository.save(reminder);
-    return await saved.fold(
+    final Result<void, NotificationFailure> permission =
+        await _ensurePermission();
+    return await permission.fold(
       onSuccess: (void _) async {
-        final Result<void, NotificationFailure> scheduled = await _scheduler
-            .schedule(reminder);
-        return scheduled.fold(
-          onSuccess: (void _) => Success<ExpiryReminder, Failure>(reminder),
-          onFailure: (NotificationFailure failure) =>
+        final ExpiryReminder reminder = policy.createFor(item: item, now: now);
+        final Result<void, StorageFailure> saved = await _repository.save(
+          reminder,
+        );
+        return await saved.fold(
+          onSuccess: (void _) async {
+            final Result<void, NotificationFailure> scheduled = await _scheduler
+                .schedule(reminder);
+            return scheduled.fold(
+              onSuccess: (void _) => Success<ExpiryReminder, Failure>(reminder),
+              onFailure: (NotificationFailure failure) =>
+                  FailureResult<ExpiryReminder, Failure>(failure),
+            );
+          },
+          onFailure: (StorageFailure failure) =>
               FailureResult<ExpiryReminder, Failure>(failure),
         );
       },
-      onFailure: (StorageFailure failure) =>
+      onFailure: (NotificationFailure failure) =>
           FailureResult<ExpiryReminder, Failure>(failure),
     );
   }
@@ -50,22 +60,32 @@ final class ReminderCoordinator {
     required Duration duration,
     required DateTime now,
   }) async {
-    final ExpiryReminder snoozed = reminder.copyWith(
-      snoozedUntil: now.toUtc().add(duration),
-      updatedAt: now,
-    );
-    final Result<void, StorageFailure> saved = await _repository.save(snoozed);
-    return await saved.fold(
+    final Result<void, NotificationFailure> permission =
+        await _ensurePermission();
+    return await permission.fold(
       onSuccess: (void _) async {
-        final Result<void, NotificationFailure> scheduled = await _scheduler
-            .schedule(snoozed);
-        return scheduled.fold(
-          onSuccess: (void _) => Success<ExpiryReminder, Failure>(snoozed),
-          onFailure: (NotificationFailure failure) =>
+        final ExpiryReminder snoozed = reminder.copyWith(
+          snoozedUntil: now.toUtc().add(duration),
+          updatedAt: now,
+        );
+        final Result<void, StorageFailure> saved = await _repository.save(
+          snoozed,
+        );
+        return await saved.fold(
+          onSuccess: (void _) async {
+            final Result<void, NotificationFailure> scheduled = await _scheduler
+                .schedule(snoozed);
+            return scheduled.fold(
+              onSuccess: (void _) => Success<ExpiryReminder, Failure>(snoozed),
+              onFailure: (NotificationFailure failure) =>
+                  FailureResult<ExpiryReminder, Failure>(failure),
+            );
+          },
+          onFailure: (StorageFailure failure) =>
               FailureResult<ExpiryReminder, Failure>(failure),
         );
       },
-      onFailure: (StorageFailure failure) =>
+      onFailure: (NotificationFailure failure) =>
           FailureResult<ExpiryReminder, Failure>(failure),
     );
   }
@@ -92,7 +112,7 @@ final class ReminderCoordinator {
     );
   }
 
-  /// Restores active platform schedules after app launch or device reboot handling.
+  /// Restores active platform schedules after app launch without showing a permission prompt.
   Future<Result<void, Failure>> rescheduleActive() async {
     final Result<List<ExpiryReminder>, StorageFailure> active =
         await _repository.readActive();
@@ -113,6 +133,27 @@ final class ReminderCoordinator {
       },
       onFailure: (StorageFailure failure) =>
           FailureResult<void, Failure>(failure),
+    );
+  }
+
+  Future<Result<void, NotificationFailure>> _ensurePermission() async {
+    final Result<bool, NotificationFailure> requested = await _scheduler
+        .requestPermission();
+    return requested.fold(
+      onSuccess: (bool granted) {
+        if (granted) {
+          return const Success<void, NotificationFailure>(null);
+        }
+        return const FailureResult<void, NotificationFailure>(
+          NotificationFailure(
+            message:
+                'Notifications are disabled. Enable them to schedule expiry reminders.',
+            code: 'notification_permission_denied',
+          ),
+        );
+      },
+      onFailure: (NotificationFailure failure) =>
+          FailureResult<void, NotificationFailure>(failure),
     );
   }
 }

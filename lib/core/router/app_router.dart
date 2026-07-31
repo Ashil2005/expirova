@@ -1,6 +1,7 @@
 import 'package:expiro/core/router/route_error_screen.dart';
 import 'package:expiro/core/router/routes/accessibility_route.dart';
 import 'package:expiro/core/router/routes/auth_route.dart';
+import 'package:expiro/core/router/routes/diagnostics_route.dart';
 import 'package:expiro/core/router/routes/feedback_route.dart';
 import 'package:expiro/core/router/routes/inventory_route.dart';
 import 'package:expiro/core/router/routes/iot_stations_route.dart';
@@ -17,6 +18,7 @@ import 'package:expiro/features/iot/presentation/iot_stations_screen.dart';
 import 'package:expiro/features/recognition/presentation/recognition_screen.dart';
 import 'package:expiro/features/reminders/presentation/reminders_screen.dart';
 import 'package:expiro/features/scanner/presentation/scanner_screen.dart';
+import 'package:expiro/features/settings/presentation/diagnostics_screen.dart';
 import 'package:expiro/features/settings/presentation/settings_screen.dart';
 import 'package:expiro/features/validation/presentation/validation_screen.dart';
 import 'package:flutter/material.dart';
@@ -89,6 +91,12 @@ final class AppRouter {
           path: SettingsRoute.path,
           builder: (BuildContext context, GoRouterState state) {
             return const SettingsScreen();
+          },
+        ),
+        GoRoute(
+          path: DiagnosticsRoute.path,
+          builder: (BuildContext context, GoRouterState state) {
+            return const DiagnosticsScreen();
           },
         ),
         GoRoute(

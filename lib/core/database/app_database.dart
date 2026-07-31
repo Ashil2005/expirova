@@ -195,6 +195,9 @@ final class AppDatabase {
       )
     ''');
   }
+
+  /// Exposes the initialized raw-SQL schema version for migration-aware diagnostics.
+  int get schemaVersion => _schemaVersion;
 }
 
 final class _RawSchemaConnectionUser implements QueryExecutorUser {

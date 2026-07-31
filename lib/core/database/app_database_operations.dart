@@ -42,6 +42,16 @@ extension AppDatabaseOperationOperations on AppDatabase {
     );
   }
 
+  /// Counts durable operations so field diagnostics can distinguish offline backlog from reachability.
+  Future<int> countOperationRows() async {
+    final List<Map<String, Object?>> rows = await _connection.runSelect(
+      'SELECT COUNT(*) AS operation_count FROM $_operationTable',
+      const <Object?>[],
+    );
+    final Object? value = rows.single['operation_count'];
+    return value is num ? value.toInt() : 0;
+  }
+
   /// Removes an operation only after a confirmed remote success.
   Future<void> deleteOperationRow(String id) async {
     await _connection.runDelete(

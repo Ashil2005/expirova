@@ -69,6 +69,23 @@ final class LocalNotificationScheduler implements NotificationScheduler {
   }
 
   @override
+  Future<Result<int, NotificationFailure>> scheduledCount() async {
+    try {
+      await _ensureInitialized();
+      final List<PendingNotificationRequest> requests = await _plugin
+          .pendingNotificationRequests();
+      return Success<int, NotificationFailure>(requests.length);
+    } on Object {
+      return const FailureResult<int, NotificationFailure>(
+        NotificationFailure(
+          message: 'Scheduled notifications could not be counted.',
+          code: 'notification_count_failed',
+        ),
+      );
+    }
+  }
+
+  @override
   Future<Result<void, NotificationFailure>> schedule(
     ExpiryReminder reminder,
   ) async {

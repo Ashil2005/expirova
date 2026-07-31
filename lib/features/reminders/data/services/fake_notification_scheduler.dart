@@ -28,6 +28,11 @@ final class FakeNotificationScheduler implements NotificationScheduler {
   }
 
   @override
+  Future<Result<int, NotificationFailure>> scheduledCount() async {
+    return Success<int, NotificationFailure>(_scheduled.length);
+  }
+
+  @override
   Future<Result<void, NotificationFailure>> schedule(
     ExpiryReminder reminder,
   ) async {

@@ -53,6 +53,9 @@ void main() {
     feedback = _MockFeedbackRepository();
     reminders = _MockReminderRepository();
     scheduler = _MockNotificationScheduler();
+    when(
+      () => scheduler.requestPermission(),
+    ).thenAnswer((_) async => const Success<bool, NotificationFailure>(true));
     coordinator = ScanConfirmationCoordinator(
       inventoryRepository: inventory,
       feedbackQueueService: FeedbackQueueService(
