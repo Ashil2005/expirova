@@ -1,222 +1,218 @@
 # Expiro Delivery Roadmap
 
-This is the dependency-ordered work remaining after the Phase 8 stabilization pass. Sizes are effort estimates for one developer: **S** ≤2 days, **M** 3–5 days, **L** 1–2 weeks, **XL** >2 weeks. Start every item from the verified baseline in `docs/ENVIRONMENT.md` and keep `docs/STATE.md` current when evidence changes.
+This is the dependency-ordered work remaining after the Phase 9 service and dataset-tooling pass. Size is per developer: **S** <=2 days, **M** 3-5 days, **L** 1-2 weeks, **XL** >2 weeks. Start from `docs/ENVIRONMENT.md`, read `docs/STATE.md`, and update that state report whenever a claim becomes verified or disproven.
 
-## 1. Establish a real Android baseline — S
+## Current recognition baseline
 
-**Goal:** Turn the existing APK build into a documented device run before changing architecture or CV code.
+`backend/service` is real classical CV plus pre-trained PaddleOCR, not a fixture. It accepts the unchanged `openapi.yaml` request shape (barcode, five-to-ten base64 JPEG frames, optional template) and returns Flutter-compatible `barcode`, `raw_text`, `confidence`, `regions`, and `processing_path`, plus additive metadata. It currently uses heuristic date regions; no trained detector, real-product result, deployed endpoint, or accuracy claim exists.
 
-**Files touched:** `docs/STATE.md`, `docs/BACKLOG.md` if defects appear, and focused tests only when a reproduced failure needs a fix.
+`backend/mock` remains a required deterministic fallback for offline development. Do not remove it or change `openapi.yaml` without a backward-compatible contract decision.
 
-**Acceptance criteria:** A physical Android device records successful app launch, camera permission, camera preview, a seven-frame capture attempt, ML Kit invocation, TTS/haptic behavior, and the result of the service-level integration test on an Android target. Record device model, Android version, and any blocked capability.
+## 1. Complete the physical-phone smoke test - S
+
+**Goal:** Establish the first actual Android device evidence before adding mobile features.
+
+**Files touched:** `docs/DEVICE-SMOKE-TEST.md`, `docs/STATE.md`, `docs/BACKLOG.md` if a defect is found, and only focused code/tests needed to fix a reproduced defect.
+
+**Acceptance criteria:** Record pass/fail for install, permissions, preview, guidance, barcode, burst, on-device OCR, LAN service escalation, confirmation, inventory persistence, restart persistence, reminder scheduling/reboot, and diagnostics. Include device model, Android version, backend URL, and failures.
 
 **Verification:**
 
 ```powershell
-flutter devices
 flutter run --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://<LAN-IP>:8000 --dart-define=ENABLE_FIREBASE=false
 flutter test integration_test/scan_flow_test.dart
 ```
 
-Do not call an emulator-only UI boot a camera or ML Kit validation.
+Use a physical phone for camera/ML Kit/notification claims. An emulator is not evidence for those paths.
 
-## 2. Complete reboot-safe notification validation — S
+## 2. Collect and label the real product dataset - L
 
-**Goal:** Prove, or accurately disprove, reminder survival through a real Android reboot.
+**Goal:** Produce the SKU-held-out ground truth required for the research comparison.
 
-**Files touched:** `docs/MANUAL-TEST-PLAN.md`, `docs/STATE.md`, `android/app/src/main/AndroidManifest.xml` only if the physical test exposes a package-required declaration change.
+**Files touched:** external `data/photos/` and `data/labels/` (never Git), `dataset/schema/label.schema.json`, `dataset/tools/label_helper.py`, `dataset/tools/build_manifest.py`, `docs/DATA-COLLECTION.md`, `docs/STATE.md`.
 
-**Acceptance criteria:** Complete every pass/fail field in the manual plan: schedule, leave app closed, reboot, observe delivery, verify one persistent local reminder, and verify stop/delete behavior after a follow-up reboot.
-
-**Verification:** Follow the exact `adb` procedure in `docs/MANUAL-TEST-PLAN.md`; preserve relevant `dumpsys alarm` and Logcat evidence with the result.
-
-## 3. Provision real Firebase services — M
-
-**Goal:** Replace development-only Firebase fakes with a non-production Firebase project while retaining the fakes for offline tests.
-
-**Files touched:** untracked local Firebase configuration only, `README.md`, `docs/STATE.md`, and tests for any discovered adapter API mismatch. Do not commit `google-services.json`, `GoogleService-Info.plist`, or Dart define values.
-
-**Acceptance criteria:** Email/password, anonymous, and Google sign-in work on a device; the app receives an FCM token; Firestore inventory sync has an explicitly tested conflict policy; disabled Firebase still selects the working fakes.
+**Acceptance criteria:** Meet the pilot and main SKU/instance targets in `docs/DATA-COLLECTION.md`; every image is schema-valid, every image has a label, each date panel has a normalized box, and train/val/test assign each SKU to exactly one split. Record the resulting manifest hash.
 
 **Verification:**
 
 ```powershell
-flutter run --flavor staging --dart-define=FLAVOR=staging --dart-define=API_BASE_URL=https://<staging-host> --dart-define=ENABLE_FIREBASE=true
-flutter test test/features/auth test/features/inventory
+backend\service\.venv\Scripts\python.exe dataset\tools\build_manifest.py --photos data\photos --labels data\labels\labels.jsonl --output data\manifests\expiro-v1.json
+backend\service\.venv\Scripts\python.exe -m unittest discover -s dataset\tests -v
 ```
 
-The resolved `google_sign_in` is v6.3.0. Do not use v7 API examples until the ADR 0016 migration branch is approved.
+## 3. Benchmark the existing classical pipeline - M
 
-# Real Recognition Backend — the research contribution
+**Goal:** Establish baseline, enhanced, and enhanced-fused results before training a model or adding super-resolution.
 
-Everything under this section is **not implemented**. `backend/mock` only returns fixtures with a `mock:` processing path. The end state must preserve the request/response contract in `openapi.yaml`: accept a barcode, five to ten base64 JPEG frames, and an optional packaging template; return `barcode`, `raw_text`, calibrated `confidence`, `regions` with normalized bounds, and a truthful `processing_path`. Flutter must continue to pass returned OCR text through `DateValidationEngine`.
+**Files touched:** external result files, `backend/service/tools/run_pipeline.py`, `backend/service/tools/evaluate.py`, `docs/EVALUATION.md`, `docs/STATE.md`.
 
-## 4. Build the labelled dataset and reproducible experiment registry — L
-
-**Goal:** Create the data needed for detector training and fair baseline/enhancement/polarization comparison.
-
-**Files touched:** new `backend/data/README.md`, `backend/data/manifests/`, `backend/tools/validate_dataset.py`, `backend/tools/split_dataset.py`, `docs/EVALUATION.md`, and a versioned, access-controlled external image store rather than Git.
-
-**Acceptance criteria:** Each sample has product/template ID, expiry ground truth, EXP/MFG/BATCH labels, date-panel bounding box, degradation tags (fade/glare/blur/curve), capture metadata, consent/retention status, and paired unpolarized/cross-polarized burst ID where applicable. Train/validation/test splits are product-disjoint so the template lookup cannot leak a product into test metrics.
+**Acceptance criteria:** Run the same SKU-held-out samples for `baseline`, `enhanced`, and `enhanced_fused`; attach normalized post-validation dates/classes; publish CER, date exact match, EXP/MFG precision/recall/F1, full confusion matrix, SKU-bootstrap intervals, per-stage latency, and failures by degradation tag. Do not select parameters using test SKUs.
 
 **Verification:**
 
 ```powershell
-python backend/tools/validate_dataset.py --manifest backend/data/manifests/v1.jsonl
-python backend/tools/split_dataset.py --check-product-disjoint backend/data/manifests/v1.jsonl
+backend\service\.venv\Scripts\python.exe backend\service\tools\run_pipeline.py --input data\manifests\expiro-v1.json --photos-root data\photos --output results\baseline.jsonl --condition baseline
+backend\service\.venv\Scripts\python.exe backend\service\tools\run_pipeline.py --input data\manifests\expiro-v1.json --photos-root data\photos --output results\enhanced.jsonl --condition enhanced
+backend\service\.venv\Scripts\python.exe backend\service\tools\run_pipeline.py --input data\manifests\expiro-v1.json --photos-root data\photos --output results\fused.jsonl --condition enhanced_fused
+backend\service\.venv\Scripts\python.exe backend\service\tools\evaluate.py --predictions results\fused.jsonl --labels data\labels\labels.jsonl --report results\fused.md --csv results\fused.csv
 ```
 
-Report the baseline, enhanced, and enhanced-plus-polarized conditions using the CER, date exact-match, and EXP-vs-MFG precision/recall protocol in `docs/EVALUATION.md`.
+## Real Recognition Backend - the research contribution
 
-## 5. Train and serve YOLOv8 expiry-region detection — L
+### 4. Tune the OpenCV chain against validation data - M
 
-**Goal:** Detect date panels before OCR instead of passing whole images to text recognition.
+**Goal:** Calibrate the implemented denoise, CLAHE, compact-glare suppression, perspective correction, sharpening, and adaptive threshold steps rather than treating their current constants as final.
 
-**Files touched:** new `backend/training/region_detector/`, `backend/models/README.md`, `backend/app/recognition/region_detector.py`, `backend/app/main.py`, `backend/tests/test_region_detector.py`, `openapi.yaml` only if a backward-compatible region field addition is needed.
+**Files touched:** `backend/service/pipeline/preprocess.py`, `backend/service/tests/test_preprocess.py`, experiment config/results outside Git, `docs/EVALUATION.md`.
 
-**Acceptance criteria:** Train on the labelled date-panel boxes, report class-wise precision/recall and mAP on a held-out product set, export the selected YOLOv8 model to ONNX, load it once at FastAPI startup, and return one or more `OcrRegion` entries as `[left, top, width, height]` normalized to each source image. Include a detector confidence threshold and no-region failure path.
+**Acceptance criteria:** Tune only on validation SKUs. Report parameters, CER/date-match impact by fade/glare/blur/curve slice, clean-image regressions, and latency. Retain two OCR variants and a safe no-op geometry fallback. Add a synthetic regression for every tuned failure mode.
 
 **Verification:**
 
 ```powershell
-python -m backend.training.region_detector.train --config backend/training/region_detector/config.yaml
-python -m backend.training.region_detector.export_onnx --weights <best-weights> --output backend/models/region_detector.onnx
-python -m unittest backend/tests/test_region_detector.py -v
-python -m unittest discover -s backend/tests -v
+Push-Location backend/service
+$env:EXPIRO_OCR_ENGINE = 'fake'
+.\.venv\Scripts\python.exe -m unittest tests.test_preprocess -v
+Pop-Location
 ```
 
-The serving output must satisfy the existing `ExpiryRecognitionResponse` schema and the mock contract tests must be extended to assert non-fixture processing paths.
+### 5. Validate and improve multi-frame fusion - M
 
-## 6. Implement and tune OpenCV preprocessing — L
+**Goal:** Prove that ECC alignment plus median fusion outperforms best-single-frame evidence without manufacturing detail.
 
-**Goal:** Improve detector crops before OCR with a measured, reproducible image chain.
+**Files touched:** `backend/service/pipeline/fusion.py`, `backend/service/pipeline/recognition.py`, their tests, and experiment reports outside Git.
 
-**Files touched:** new `backend/app/recognition/preprocessing.py`, `backend/app/recognition/preprocessing_config.py`, `backend/tests/test_preprocessing.py`, `backend/experiments/preprocessing/`, `docs/EVALUATION.md`.
-
-**Acceptance criteria:** Implement parameterized denoising, CLAHE contrast enhancement, perspective correction from crop geometry, adaptive thresholding, and sharpening. Preserve an unmodified crop and emit intermediate diagnostics only in controlled experiment storage. Tune parameters by degradation slice on validation data, freeze the selected configuration, and report the quality/latency trade-off rather than selecting settings from test data.
+**Acceptance criteria:** Compare 1/5/10-frame and best-single-frame cases by SKU and degradation. Preserve sharpness scores, retained-frame count, alignment fallback rate, and per-stage timing. Reject or fix any configuration that improves duplicate frames but harms genuine blur/glare cases.
 
 **Verification:**
 
 ```powershell
-python -m backend.experiments.preprocessing.sweep --config backend/experiments/preprocessing/sweep.yaml
-python -m unittest backend/tests/test_preprocessing.py -v
+Push-Location backend/service
+$env:EXPIRO_OCR_ENGINE = 'fake'
+.\.venv\Scripts\python.exe -m unittest tests.test_fusion tests.test_recognition -v
+Pop-Location
 ```
 
-Acceptance requires an improvement over whole-image baseline OCR on validation data without a regression on clean labels or an unbounded per-frame latency increase.
+### 6. Train and serve YOLOv8 date-panel detection - XL
 
-## 7. Implement deterministic multi-frame fusion — L
+**Goal:** Replace full-frame OCR localization with an evaluated date-panel detector while keeping the current heuristic as a fallback.
 
-**Goal:** Fuse evidence from the five-to-ten-frame burst so characters visible in only a subset can be recovered.
+**Files touched:** new training code outside the request-serving module, versioned external model storage, `backend/service/pipeline/regions.py`, `backend/service/tests/test_regions.py`, deployment configuration, `docs/STATE.md`.
 
-**Files touched:** new `backend/app/recognition/frame_alignment.py`, `backend/app/recognition/frame_fusion.py`, `backend/tests/test_frame_fusion.py`, and `backend/app/recognition/pipeline.py`.
+**Dataset/training approach:** Train on `date_panels` from the SKU-disjoint manifest. Use a single date-panel class initially; retain EXP/MFG/LOT/MIXED labels for error analysis. Resize/letterbox to 640x640 RGB, evaluate mAP and recall on held-out SKUs, export the selected weights to ONNX, and version the model checksum with the experiment manifest hash.
 
-**Acceptance criteria:** Select usable frames by focus/glare/region confidence, align detector crops to a reference, produce a fused crop or character-evidence lattice, preserve frame provenance, and degrade safely to the strongest single crop when alignment confidence is low. The algorithm must be deterministic for a fixed input and configuration.
+**Serving contract:** `YoloRegionDetector` must load `backend/service/models/date_region_yolov8.onnx`, take 640x640 RGB input, and parse `[N,6]` rows (`x1,y1,x2,y2,objectness,class_id`). It must return the same `RegionDetection` contract as `HeuristicRegionDetector`; no code outside `backend/service/pipeline/regions.py` should change. The FastAPI HTTP request/response fields in `openapi.yaml` stay unchanged.
+
+**Acceptance criteria:** A held-out SKU detector recall target is agreed before training; YOLO outperforms or equals heuristic ROI recall; missing/low-confidence regions fall back safely; the service reports `YoloRegionDetector` in metadata; model loading is bounded and observable.
 
 **Verification:**
 
 ```powershell
-python -m unittest backend/tests/test_frame_fusion.py -v
-python -m backend.experiments.evaluate --condition enhanced --manifest backend/data/manifests/v1.jsonl
+Push-Location backend/service
+$env:EXPIRO_OCR_ENGINE = 'fake'
+.\.venv\Scripts\python.exe -m unittest tests.test_regions tests.test_api -v
+Pop-Location
 ```
 
-Compare five-frame, ten-frame, and best-single-frame performance and latency. Do not count duplicated near-identical frames as independent evidence.
+### 7. Validate PaddleOCR handoff and date semantics - M
 
-## 8. Integrate PaddleOCR and the validation handoff — L
+**Goal:** Measure targeted PaddleOCR token evidence against Flutter's `DateValidationEngine` without duplicating expiry policy on the server.
 
-**Goal:** Generate OCR text and uncertainty from target regions, then rely on Flutter's pure-Dart engine for expiry selection and confirmation policy.
+**Files touched:** `backend/service/pipeline/ocr.py`, `backend/service/pipeline/recognition.py`, `backend/service/tools/evaluate.py`, Flutter recognition/validation tests only if contract defects are found.
 
-**Files touched:** new `backend/app/recognition/paddle_ocr_engine.py`, `backend/app/recognition/pipeline.py`, `backend/tests/test_ocr_contract.py`, `backend/app/main.py`, and `backend/mock` fixtures/tests when the real response replaces them.
-
-**Acceptance criteria:** PaddleOCR receives processed targeted crops, returns line/text confidence and region provenance, and the API concatenates only relevant evidence into `raw_text`. The backend calibrated confidence must be in `[0,1]`; Flutter still invokes `DateValidationEngine` and never trusts a bare backend date. Validate EXP/MFG/BATCH disambiguation against labelled data and emit a truthful `processing_path` such as `yolov8-region+opencv+paddleocr+frame-fusion`.
+**Acceptance criteria:** Run real `PaddleOcrEngine` on labelled crops; record per-token text/confidence/box, model source/version, first-load behavior, and typed failure codes. Flutter must continue validating returned `raw_text` locally. Produce EXP-vs-MFG/BATCH/LOT confusion analysis from the same sample IDs.
 
 **Verification:**
 
 ```powershell
-python -m unittest backend/tests/test_ocr_contract.py -v
-python -m unittest discover -s backend/tests -v
+Push-Location backend/service
+$env:EXPIRO_OCR_ENGINE = 'fake'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+Remove-Item Env:EXPIRO_OCR_ENGINE -ErrorAction SilentlyContinue
+.\.venv\Scripts\python.exe tools\run_pipeline.py --input ..\..\data\manifests\expiro-v1.json --photos-root ..\..\data\photos --output ..\..\results\paddle-smoke.jsonl --condition enhanced_fused --ocr-engine paddle
+Pop-Location
 flutter test test/features/recognition test/features/validation
 ```
 
-Report CER, date-level exact match, and EXP-vs-MFG precision/recall by degradation class. Contract tests must exercise five, ten, and invalid-frame requests from `openapi.yaml`.
+### 8. Decide on optional Real-ESRGAN or Restormer escalation - L
 
-## 9. Add optional Real-ESRGAN or Restormer escalation — M
+**Goal:** Add expensive restoration only if real data shows classical enhancement cannot recover the difficult slices.
 
-**Goal:** Apply expensive enhancement only when detector/OCR evidence shows it is worth the latency.
+**Files touched:** a new explicit model adapter/policy under `backend/service/pipeline/`, its tests, external model storage, and evaluation reports.
 
-**Files touched:** new `backend/app/recognition/enhancement.py`, `backend/app/recognition/escalation_policy.py`, model manifests under `backend/models/`, `backend/tests/test_enhancement_policy.py`, and experiment reports.
+**Acceptance criteria:** Define a confidence/quality trigger, bounded CPU/GPU memory and concurrency, timeout/fallback behavior, model checksum, p50/p95 latency, and date-level improvement on fade/glare slices. Keep the classical result whenever enhancement fails or does not justify its cost.
 
-**Acceptance criteria:** The default pipeline works without a super-resolution/restoration model. Escalate only for defined low-quality, low-confidence crops; cap memory and request concurrency; record model/version/latency in `processing_path` or structured logs. Keep the original/preprocessed fallback when enhancement fails.
+**Verification:** Run the three conditions from item 3 plus an escalation condition, then compare date exact match and p95 latency by SKU and degradation class.
 
-**Verification:**
+### 9. Harden and deploy the service - L
 
-```powershell
-python -m unittest backend/tests/test_enhancement_policy.py -v
-python -m backend.experiments.evaluate --compare-enhancement --manifest backend/data/manifests/v1.jsonl
-```
+**Goal:** Make `backend/service` safe to use from a physical phone and station instead of only a local workstation.
 
-Adopt a model only if the difficult glare/fade slices improve date exact match enough to justify measured p95 latency and hardware cost. A cosmetic sharper image is not sufficient.
+**Files touched:** deployment/container configuration, service configuration/auth modules, `backend/service/app/main.py`, API tests, privacy/retention documentation, and `docs/STATE.md`.
 
-## 10. Replace the mock only after contract and evaluation gates pass — M
-
-**Goal:** Make `backend/mock` an explicit development fallback and deploy a separately versioned real FastAPI service.
-
-**Files touched:** new `backend/app/main.py`, `backend/tests/`, `backend/requirements.txt`, `openapi.yaml`, `docs/API_CONTRACT.md`, Flutter gateway tests, deployment configuration outside this repository if it contains secrets.
-
-**Acceptance criteria:** The real service validates input sizes/frame count, authenticates production callers, reports health/model versions, has bounded timeouts, and matches `openapi.yaml`. The mobile app can target it without gateway code changes. Fixtures remain available for offline developer tests.
+**Acceptance criteria:** Add request size/time/concurrency limits, authenticated station/mobile access, CORS policy, health/model-version readiness, structured request IDs, persistent feedback storage, image retention/deletion policy, prewarmed model cache, and a staging URL. Profile the actual endpoint under burst load before pointing a phone demo at it.
 
 **Verification:**
 
 ```powershell
-python -m unittest discover -s backend/tests -v
-cd backend/mock && python -m unittest discover -s tests -v
-flutter test test/features/recognition
+Push-Location backend/service
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+Pop-Location
 ```
 
-Run a staging device scan against the real API and attach the experiment report before changing the default endpoint.
+Then run the real-phone cloud escalation step in `docs/DEVICE-SMOKE-TEST.md` against the staging/LAN service.
 
-# Platform and product hardening
+## Product and platform hardening
 
-## 11. Build and validate the ESP32-S3 station — L
+### 10. Complete reboot-safe notifications - S
 
-**Goal:** Convert the source-verified firmware skeleton into a real, safe scan station.
+**Goal:** Prove or disprove scheduled reminder survival through a physical Android reboot.
 
-**Files touched:** `firmware/esp32_scan_station/main/main.c`, `firmware/esp32_scan_station/sdkconfig.defaults`, board-specific pin configuration, `firmware/esp32_scan_station/README.md`, `docs/STATE.md`, and firmware tests if an ESP-IDF test harness is introduced.
+**Files touched:** `docs/MANUAL-TEST-PLAN.md`, `docs/STATE.md`, Android manifest only if the test finds a package requirement.
 
-**Acceptance criteria:** ESP-IDF 5.x builds for the actual board; OV5640 camera initializes; `esp_camera_af_is_supported`, init, trigger, and wait succeed on the actual module; PWM safely drives the external LED circuit; provisioning stores credentials; a JPEG POST reaches the mock and then the real service; cross-polarizer geometry is photographed and recorded.
+**Acceptance criteria:** Complete every PASS/FAIL field, preserve relevant `dumpsys alarm`/Logcat evidence, and state the real device result.
+
+**Verification:** Follow `docs/MANUAL-TEST-PLAN.md` on a physical phone.
+
+### 11. Provision Firebase services - M
+
+**Goal:** Replace development-only Firebase fakes with a non-production project while retaining fakes for tests/offline work.
+
+**Files touched:** untracked Firebase configuration, focused adapter tests, `docs/STATE.md`; never commit Firebase JSON, signing keys, service accounts, or real Dart define values.
+
+**Acceptance criteria:** Device-tested email, anonymous, Google sign-in, FCM token, and explicit Firestore conflict policy; disabled Firebase still selects working fakes.
+
+**Verification:**
+
+```powershell
+flutter test test/features/auth test/features/inventory
+flutter run --flavor staging --dart-define=FLAVOR=staging --dart-define=API_BASE_URL=https://<staging-host> --dart-define=ENABLE_FIREBASE=true
+```
+
+### 12. Build and validate the ESP32-S3 station - L
+
+**Goal:** Turn the source-reviewed skeleton into a tested optics/camera/upload station.
+
+**Files touched:** `firmware/esp32_scan_station/`, board pin configuration, firmware README, service station endpoint tests, `docs/STATE.md`.
+
+**Acceptance criteria:** ESP-IDF builds/flashes the actual board; OV5640 autofocus and LED PWM work safely; provisioning persists credentials; a JPEG reaches both mock and real service; paired polarization evidence follows `docs/DATA-COLLECTION.md`.
 
 **Verification:**
 
 ```bash
 cd firmware/esp32_scan_station
 idf.py set-target esp32s3
-idf.py menuconfig
 idf.py build flash monitor
 ```
 
-Then run the existing mock contract test and inspect station snapshot results from the mobile app. Never use unset generic GPIO defaults on a physical board.
+### 13. Confirm CI and decide modernization - M / XL
 
-## 12. Make CI evidence-based — S
+**Goal:** Observe a real GitHub Actions run, then defer or approve the ADR 0016 modernization only when its criteria are met.
 
-**Goal:** Confirm the workflow uses the known Flutter baseline and produces an observable GitHub Actions result.
+**Files touched:** `.github/workflows/ci.yaml`, `docs/ENVIRONMENT.md`, `docs/ADR/0016-flutter-upgrade-decision.md`, and all required migration code only after approval.
 
-**Files touched:** `.github/workflows/ci.yaml`, `docs/STATE.md`, `docs/ENVIRONMENT.md` only if the hosted runner proves a different constraint.
-
-**Acceptance criteria:** The workflow uses Flutter 3.38.4/Dart 3.10.3 or a deliberately reviewed successor, runs format/analyze/tests/mock tests/dev APK, and reports whether the emulator integration job actually starts. Do not infer success from YAML alone.
-
-**Verification:**
-
-```powershell
-git push
-# Inspect the resulting GitHub Actions run and preserve the job URLs/results in the handover record.
-```
-
-## 13. Decide on the Flutter modernization branch — XL
-
-**Goal:** Execute ADR 0016 only after hardware and backend milestones leave enough regression capacity.
-
-**Files touched:** `pubspec.yaml`, `pubspec.lock`, `android/`, `lib/core/di/`, `lib/core/router/`, `lib/core/database/`, affected feature providers/adapters/tests, CI, ADRs, and environment documentation.
-
-**Acceptance criteria:** Satisfy every go criterion in ADR 0016, migrate Riverpod/routing/Drift together, retain a data-preserving migration test, produce all flavor APKs, and complete device smoke tests. Roll back as described in the ADR if any solver or device gate fails.
+**Acceptance criteria:** CI reports a real format/analyze/test/mock/service/APK result. Any Riverpod/Drift/go_router upgrade follows ADR 0016's go/no-go and rollback plan; it is not bundled with recognition research work.
 
 **Verification:**
 
@@ -224,7 +220,6 @@ git push
 dart format .
 flutter analyze
 flutter test
-flutter build apk --debug --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://10.0.2.2:8000 --dart-define=ENABLE_FIREBASE=false
+Push-Location backend/mock; python -m unittest discover -s tests -v; Pop-Location
+Push-Location backend/service; .\.venv\Scripts\python.exe -m unittest discover -s tests -v; Pop-Location
 ```
-
-Do not start this work in the final four weeks before a capstone delivery or while the recognition API contract is unstable.

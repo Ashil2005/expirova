@@ -1,13 +1,15 @@
-﻿# API Contract
+# API Contract
 
-`openapi.yaml` is the source of truth for the mobile app, FastAPI mock, and ESP32 station. All dates use ISO 8601 UTC strings. All JSON fields use `snake_case`.
+`openapi.yaml` is the committed source of truth for contractual mobile, station, mock, and real-service fields. All dates use ISO 8601 UTC strings and JSON uses `snake_case`. Phase 9 intentionally left that file byte-identical: Flutter's `FastApiCloudRecognitionGateway` consumes `barcode`, `raw_text`, and `confidence` and ignores unknown JSON keys.
+
+`backend/mock` and `backend/service` both implement the documented endpoint paths. The mock returns deterministic fixtures. The real local service adds a non-contractual `processing_metadata` object for diagnostics (stage timings, frame counts, detector/engine, glare fraction, and typed OCR errors); consumers must treat it as optional.
 
 ## Mobile endpoints
 
 | Endpoint | App adapter | Purpose |
 | --- | --- | --- |
 | `GET /v1/products/{barcode}/packaging-template` | Packaging-template repository | Supplies expected formats and label placement after barcode recovery. |
-| `POST /v1/recognition/expiry` | `FastApiCloudRecognitionGateway` | Accepts 5-10 Base64 JPEG frames and returns fused OCR evidence. Flutter revalidates all returned text with `DateValidationEngine`. |
+| `POST /v1/recognition/expiry` | `FastApiCloudRecognitionGateway` | Accepts 5-10 base64 JPEG frames and returns OCR evidence. Flutter always revalidates returned text with `DateValidationEngine`. |
 | `POST /v1/feedback/date-corrections` | `FastApiFeedbackUploadGateway` | Accepts user-confirmed OCR correction metadata; no images or identity fields are sent. |
 | `GET /v1/stations/{stationId}/snapshot` | `FastApiStationLiveFeedGateway` | Returns paired-station status and recent batch results for polling UI. |
 
@@ -21,15 +23,26 @@ The ESP32 sends a single frame to `POST /v1/stations/{stationId}/frames` with:
 - `X-Product-Name`: optional display label
 - Raw JPEG bytes as the request body, capped at 8 MB
 
-The backend returns `202 Accepted` with a provisional result. The mobile app sees the result through the snapshot endpoint. Production firmware must use HTTPS and a provisioned per-station credential; the mock intentionally omits authentication.
+The local real service runs that JPEG through its classical path and returns `202 Accepted`; it does not yet normalize an expiry date server-side. The mobile app sees the provisional result through the snapshot endpoint. Production firmware still needs HTTPS and a provisioned per-station credential.
 
-## Error behavior
+## Current local error behavior
 
-- `400`: invalid body, invalid frame count, or invalid metadata
-- `404`: unsupported product or station in production deployment
-- `413`: JPEG or recognition payload exceeds the configured limit
-- `503`: heavy CV/ML pipeline unavailable; the app retains a valid local result where possible
+- FastAPI request-model validation currently returns its standard `422` response for malformed recognition payloads.
+- The station endpoint returns `413` when a JPEG exceeds 8 MB.
+- A real PaddleOCR initialization/download/prediction failure does **not** crash the service: recognition returns HTTP `200` with `raw_text: "NO_READ"`, `confidence: 0`, and a typed `processing_metadata.ocr_error` code.
+- `backend/mock` returns fixtures and does not simulate all production failures.
 
-## Mock server
+`openapi.yaml` contains the intended production error contract. Mapping all local service failures to production-specific 400/404/503 responses, authenticating callers, and enforcing retention/rate policies remain roadmap work.
 
-Run `backend/mock` with the commands in `backend/mock/README.md`. It serves Swagger UI at `/docs` and returns deterministic, realistic fixtures until production ML binaries are integrated.
+## Run a local backend
+
+**Mock fixture:** follow `backend/mock/README.md` or `docs/SETUP.md`.
+
+**Real service:**
+
+```powershell
+Push-Location backend/service
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+Use one backend on a given port. The first real PaddleOCR request may download models; set `EXPIRO_OCR_ENGINE=fake` only for unit tests and CI, never for an experiment result.

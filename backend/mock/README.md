@@ -1,6 +1,8 @@
-﻿# Expiro runnable FastAPI mock
+# Expiro runnable FastAPI mock
 
-This server implements the mobile and ESP32 contract before CV/ML binaries are available. It returns representative multi-frame OCR, package-template, station, and anonymized-feedback fixtures. It does **not** run YOLOv8, Real-ESRGAN, Restormer, or PaddleOCR.
+This server is the deterministic offline implementation of the mobile and ESP32 HTTP contract. It returns representative multi-frame OCR, package-template, station, and anonymized-feedback fixtures. It does **not** run YOLOv8, Real-ESRGAN, Restormer, OpenCV processing, burst fusion, or PaddleOCR.
+
+`backend/service` is the separate real local classical-CV/PaddleOCR service. Keep this mock for fast, network-free UI, gateway, firmware, and contract development; select either backend only by the Flutter `API_BASE_URL`.
 
 ## Run
 

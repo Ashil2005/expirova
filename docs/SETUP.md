@@ -1,6 +1,6 @@
 # Expiro Setup
 
-This guide starts the Android `dev` flavor and FastAPI mock from a fresh clone. It is based on the toolchain that produced the verified debug APK in `docs/ENVIRONMENT.md`. The APK has **not** been launched on an Android device in this repository, so the camera, ML Kit, notification, and Firebase sections below are procedures to execute, not completed verification.
+This guide starts the Android `dev` flavor with either the deterministic FastAPI mock or the real local classical-CV/PaddleOCR service. It is based on the toolchain that produced the verified APKs in `docs/ENVIRONMENT.md`. No APK has been launched on an Android device in this repository, so the device procedures below are instructions to execute, not completed verification.
 
 ## 1. Install prerequisites
 
@@ -9,14 +9,14 @@ Use the known-working baseline rather than the newest toolchain:
 | Requirement | Version / action |
 | --- | --- |
 | Flutter | 3.38.4 stable, containing Dart 3.10.3 |
-| Java | JDK 17; the verified build used Eclipse Temurin 17.0.15+6 |
+| Java | JDK 17; verification used Eclipse Temurin 17.0.15+6 |
 | Android | Android Studio, platform-tools, emulator, SDK platform android-36, build-tools 35.0.1, NDK 28.2.13676358 |
 | Python | 3.12.10 or compatible 3.12 |
-| ESP-IDF | 5.x only when working on the station firmware |
+| ESP-IDF | 5.x only when working on station firmware |
 
 Download Flutter from the official archive, extract it outside the repository, and put its `bin` directory on `PATH`. Do not select Flutter 3.27.x: `pubspec.yaml` requires Dart `^3.10.3`. On the verified Windows workstation the Flutter directory name is stale, but `flutter --version` reports 3.38.4.
 
-Install Android Studio, then open **More Actions → SDK Manager** and install:
+Install Android Studio, then open **More Actions -> SDK Manager** and install:
 
 1. Android SDK Platform 36.
 2. Android SDK Build-Tools 35.0.1 and Android SDK Platform-Tools.
@@ -38,7 +38,7 @@ flutter --version
 flutter doctor -v
 ```
 
-Open a new PowerShell after `setx`/persistent environment changes. The verified workstation used:
+Open a new PowerShell after persistent environment changes. The verification workstation used:
 
 ```text
 C:\Program Files\Eclipse Adoptium\jdk-17.0.15.6-hotspot
@@ -69,18 +69,14 @@ flutter doctor -v
 
 ## 3. Create an Android emulator
 
-The emulator is sufficient for boot/UI and integration-test work. Use a physical device for camera, ML Kit, notification-reboot, TTS, vibration, and Google Sign-In validation.
+The emulator is enough for UI boot and integration-test work. Use a physical device for camera, ML Kit, notification reboot, TTS, vibration, and Google Sign-In validation.
 
-### Android Studio UI
-
-1. Open **Device Manager → Create device**.
+1. Open Android Studio **Device Manager -> Create device**.
 2. Select a Pixel hardware profile.
 3. Download/select an API 35 Google APIs x86_64 image.
 4. Name it `expiro_api_35`, start it, then confirm `adb devices` lists it.
 
-### Command-line alternative
-
-On Windows, set `ANDROID_SDK_ROOT` to the SDK path shown by Android Studio first (normally `$env:LOCALAPPDATA\Android\Sdk`), then run:
+On Windows, the command-line equivalent is:
 
 ```powershell
 $SdkRoot = $env:ANDROID_SDK_ROOT
@@ -91,75 +87,112 @@ $SdkRoot = $env:ANDROID_SDK_ROOT
 adb devices
 ```
 
-On macOS or Linux, use the same package identifiers with `$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager`, `$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/avdmanager`, and `$ANDROID_SDK_ROOT/emulator/emulator`.
-
-## 4. Fetch dependencies and start the mock
+## 4. Fetch Flutter packages
 
 From the repository root:
 
 ```powershell
 flutter pub get
-python -m venv backend/mock/.venv
-.\backend\mock\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r backend/mock/requirements.txt
+```
+
+## 5. Start one backend
+
+Both backends preserve the HTTP fields Flutter consumes. Do **not** run both on port 8000.
+
+### Option A: deterministic mock (fastest offline development)
+
+```powershell
 Push-Location backend/mock
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-Keep the mock terminal open. In a second terminal, confirm it is live:
+The mock returns deterministic product, recognition, feedback, and station fixtures. It does not run CV or OCR.
+
+### Option B: real local classical-CV and PaddleOCR service
+
+```powershell
+Push-Location backend/service
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+On macOS/Linux, activate either virtual environment with `source .venv/bin/activate`. The service's first real OCR request downloads public PaddleOCR models into the user's PaddleX cache. CI and unit tests set `EXPIRO_OCR_ENGINE=fake`; leave it unset for real experiments. The Windows verifier required the non-oneDNN flags already encoded in `PaddleOcrEngine`.
+
+In a second terminal, confirm whichever backend you selected:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/health
 ```
 
-On macOS/Linux, activate with `source backend/mock/.venv/bin/activate` and use the same `python -m uvicorn` command from `backend/mock`.
+## 6. Run the Android dev flavor
 
-The mock is a contract fixture only. It returns deterministic recognition, packaging-template, and station data; it does not execute CV/ML models.
-
-## 5. Run the Android dev flavor
-
-With an emulator running, execute this from the repository root:
+With an emulator running, execute from the repository root:
 
 ```powershell
 flutter run --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://10.0.2.2:8000 --dart-define=ENABLE_FIREBASE=false
 ```
 
-`10.0.2.2` reaches the host mock only from the standard Android emulator. For a physical phone, replace it with the development machine's reachable LAN IP and ensure the firewall permits port 8000.
+`10.0.2.2` reaches the host only from the standard Android emulator. For a physical phone, replace it with the workstation's reachable LAN IP and ensure the firewall permits port 8000. The `dev` manifest permits cleartext HTTP for that local development path; staging and production do not.
 
-The development mode intentionally selects working Firebase fakes, so no Firebase project is required for this first boot. Firebase setup is optional and described in `README.md`; no Firebase configuration has been device-tested in this repository.
+Development intentionally selects Firebase fakes with `ENABLE_FIREBASE=false`, so no Firebase project is required for first boot.
 
-## 6. Perform the first scan procedure
+## 7. First real-phone scan procedure
 
-1. Start the app and accept the camera permission prompt.
-2. Use a **physical Android device** with a real rear camera for a meaningful scan; an emulator may only demonstrate UI behavior.
-3. From the Scanner tab, centre a package expiry panel in the overlay and press **Capture 7 frames**.
-4. Review the confidence, validation explanation, and proposed expiry. If confirmation is requested, select the corrected date and save it.
-5. Confirm the item appears in Inventory. If reminders are enabled, inspect it in Reminders; do not claim reboot persistence until `docs/MANUAL-TEST-PLAN.md` is completed.
-6. A weak local result may escalate to the mock cloud endpoint in the default balanced mode. A mock response is only a contract demonstration, not a recovered real expiry.
+1. Start the real service from option B if the goal is genuine cloud OCR; use the mock only for transport/UI development.
+2. Install/run the dev flavor on a physical Android phone and accept the camera permission prompt.
+3. From Scanner, centre a package date panel, follow the guidance overlay, and press **Capture 7 frames**.
+4. Review the returned raw OCR evidence, local `DateValidationEngine` explanation, and confirmation UI. Do not claim success if the service returns `NO_READ` or the model has not downloaded.
+5. Confirm an item and verify it appears after an app restart. Schedule a reminder, but do not claim reboot persistence until `docs/MANUAL-TEST-PLAN.md` is completed.
+6. Complete every PASS/FAIL field in `docs/DEVICE-SMOKE-TEST.md`. Record device model, Android version, backend URL, model-download outcome, and failures in `docs/BACKLOG.md`.
 
-Record the device model, Android version, camera result, and any failure in `docs/BACKLOG.md` or the appropriate manual test record. This repository currently has no recorded successful camera/ML Kit scan on hardware.
+The repository currently has no recorded successful camera/ML Kit scan on hardware, and no real packaging benchmark for the new service.
 
-## 7. Build and verify
+## 8. Collect research data
 
-Run the required check set before a handoff:
+Read `docs/DATA-COLLECTION.md` before photographing products. The workflow is:
+
+```powershell
+backend\service\.venv\Scripts\python.exe dataset\tools\label_helper.py --photos data\photos --labels data\labels\labels.jsonl
+backend\service\.venv\Scripts\python.exe dataset\tools\build_manifest.py --photos data\photos --labels data\labels\labels.jsonl --output data\manifests\expiro-v1.json
+```
+
+Do not commit `data/`, `results/`, model weights, or raw packaging photos.
+
+## 9. Build and verify
+
+Run the full check set before a handoff:
 
 ```powershell
 dart format .
 flutter analyze
 flutter test
+
 Push-Location backend/mock
 python -m unittest discover -s tests -v
 Pop-Location
+
+Push-Location backend/service
+$env:EXPIRO_OCR_ENGINE = 'fake'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+Pop-Location
+
+backend\service\.venv\Scripts\python.exe -m unittest discover -s dataset\tests -v
 ```
 
-Build the known dev artifact with:
+Build the directly installable arm64 dev-demo artifact with (replace `<LAN-IP>` with the workstation address; use `10.0.2.2` only when the target is an emulator):
 
 ```powershell
-flutter build apk --debug --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://10.0.2.2:8000 --dart-define=ENABLE_FIREBASE=false
+flutter build apk --debug --split-per-abi --target-platform android-arm64 --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://<LAN-IP>:8000 --dart-define=ENABLE_FIREBASE=false
 ```
 
-The verified artifact is `build/app/outputs/flutter-apk/app-dev-debug.apk`. Run the Android integration test only with an emulator/device attached:
+Run the Android integration test only with an emulator/device attached:
 
 ```powershell
 flutter test integration_test/scan_flow_test.dart
@@ -170,11 +203,11 @@ flutter test integration_test/scan_flow_test.dart
 | Symptom | Check / repair |
 | --- | --- |
 | `flutter pub get` rejects the SDK | Run `flutter --version`; use Flutter 3.38.4/Dart 3.10.3 or another Flutter carrying Dart 3.10.3+. |
-| Gradle cannot find Java | Set `JAVA_HOME` to JDK 17 and run `flutter config --jdk-dir="$env:JAVA_HOME"` (or the shell equivalent). |
-| D8/Kotlin build failure or 512 MB heap | Keep `android/gradle.properties` UTF-8 without a BOM. It intentionally sets `-Xmx4G`, two workers, and disables Kotlin incremental compilation. |
-| Offline Gradle configuration fails | Temporarily allow network access for a clean dependency resolution. `flutter_timezone` 5.1.0 pulls legacy AGP artifacts; inspect proxy/offline flags before deleting a specific bad cache entry. |
-| Mock is unreachable from an emulator | Use `http://10.0.2.2:8000`, start Uvicorn on `0.0.0.0`, and check the host firewall. |
-| Camera preview fails | Use a physical Android device and grant camera permission. The camera/ML Kit code has not been hardware-tested here. |
-| Google Sign-In/Firebase fails | Leave `ENABLE_FIREBASE=false` for dev, or provide a real Firebase configuration and Android SHA fingerprints. The resolved `google_sign_in` is v6.3.0; do not change it to v7 without the migration in ADR 0016. |
-| Integration test cannot run | Boot an Android emulator or attach a device. The current test has never executed on Android in this repository. |
-| iOS build is needed | Use a macOS/Xcode workstation and establish a separate iOS validation baseline. The iOS project exists but has not been built or tested in this repository. |
+| Gradle cannot find Java | Set `JAVA_HOME` to JDK 17 and run `flutter config --jdk-dir="$env:JAVA_HOME"`. |
+| D8/Kotlin build failure or 512 MB heap | Keep `android/gradle.properties` UTF-8 without a BOM. It intentionally sets a 4 GB heap, two workers, and disables Kotlin incremental compilation. |
+| Mock/service is unreachable from emulator | Use `http://10.0.2.2:8000`, bind Uvicorn to `0.0.0.0`, and check the host firewall. |
+| PaddleOCR first request is slow/fails | Ensure internet access for the initial model download, keep `EXPIRO_OCR_ENGINE` unset, and read the typed `ocr_error` in service metadata. The verified Windows configuration disables oneDNN internally. |
+| Camera preview fails | Use a physical Android device and grant camera permission. This path has not been hardware-tested in this repository. |
+| Google Sign-In/Firebase fails | Leave `ENABLE_FIREBASE=false` for dev, or configure Firebase/SHA fingerprints. `google_sign_in` is v6.3.0; do not use v7 examples without ADR 0016 approval. |
+| Integration test cannot run | Boot an Android emulator or attach a device. It has not run on Android in this repository. |
+| iOS build is needed | Use macOS/Xcode and establish a separate iOS baseline. |

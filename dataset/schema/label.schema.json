@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://expiro.local/schema/dataset-label-v1.json",
+  "title": "Expiro expiry-panel dataset label v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "sample_id",
+    "sku_id",
+    "category",
+    "image_path",
+    "degradation_tags",
+    "capture_metadata",
+    "ground_truth",
+    "date_panels",
+    "split"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "expiro.dataset.label.v1"
+    },
+    "sample_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "sku_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "category": {
+      "type": "string",
+      "minLength": 1
+    },
+    "image_path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "frames": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "degradation_tags": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "faded_ink",
+          "glare",
+          "blur",
+          "curved_surface",
+          "low_light",
+          "occlusion",
+          "low_contrast",
+          "none"
+        ]
+      }
+    },
+    "capture_metadata": {
+      "$ref": "#/$defs/captureMetadata"
+    },
+    "ground_truth": {
+      "$ref": "#/$defs/groundTruth"
+    },
+    "date_panels": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/datePanel"
+      }
+    },
+    "date_class": {
+      "enum": ["EXP", "MFG", "BATCH", "LOT", "REJECTED"]
+    },
+    "split": {
+      "enum": ["unassigned", "train", "val", "test"]
+    }
+  },
+  "$defs": {
+    "captureMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_model",
+        "capture_timestamp",
+        "distance_cm",
+        "angle_degrees",
+        "lighting",
+        "polarized"
+      ],
+      "properties": {
+        "device_model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "capture_timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "distance_cm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "angle_degrees": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "lighting": {
+          "enum": ["daylight", "fluorescent", "warm_led", "low_light", "mixed"]
+        },
+        "polarized": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        }
+      }
+    },
+    "groundTruth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expiry", "manufacturing", "lot"],
+      "properties": {
+        "expiry": {
+          "$ref": "#/$defs/dateEvidence"
+        },
+        "manufacturing": {
+          "$ref": "#/$defs/dateEvidence"
+        },
+        "lot": {
+          "$ref": "#/$defs/dateEvidence"
+        }
+      }
+    },
+    "dateEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["raw_text", "normalized_date"],
+      "properties": {
+        "raw_text": {
+          "type": ["string", "null"],
+          "maxLength": 200
+        },
+        "normalized_date": {
+          "type": ["string", "null"],
+          "format": "date"
+        }
+      }
+    },
+    "datePanel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "x", "y", "width", "height"],
+      "properties": {
+        "label": {
+          "enum": ["EXP", "MFG", "LOT", "MIXED"]
+        },
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        }
+      }
+    }
+  }
+}

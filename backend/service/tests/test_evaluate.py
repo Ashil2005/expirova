@@ -12,6 +12,7 @@ from tools.evaluate import (
     confusion_matrix,
     date_exact_match,
     levenshtein_distance,
+    _truth_evidence,
 )
 
 
@@ -41,6 +42,14 @@ class EvaluationMetricsTest(unittest.TestCase):
         metrics = classification_metrics(self.records, "EXP")
         self.assertEqual(metrics, {"precision": 0.5, "recall": 0.5, "f1": 0.5})
 
+    def test_target_class_selects_matching_ground_truth_evidence(self) -> None:
+        truth = {
+            "expiry": {"raw_text": "EXP 31/08/2027", "normalized_date": "2027-08-31"},
+            "manufacturing": {"raw_text": "MFG 12/2025", "normalized_date": "2025-12-01"},
+            "lot": {"raw_text": "LOT B8O51", "normalized_date": None},
+        }
+        self.assertEqual(_truth_evidence(truth, "MFG")["raw_text"], "MFG 12/2025")
+        self.assertEqual(_truth_evidence(truth, "LOT")["raw_text"], "LOT B8O51")
     def test_bootstrap_resamples_skus_not_individual_frames(self) -> None:
         intervals = bootstrap_intervals(self.records, iterations=40, seed=3)
         self.assertIn("character_error_rate", intervals)

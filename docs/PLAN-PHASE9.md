@@ -21,3 +21,10 @@ Correct the toolchain record, prepare the Flutter app for a real-phone demo, and
 - Keep `backend/mock` intact for offline development and keep `openapi.yaml` backward compatible.
 - Treat all camera, ML Kit, notification, and Firebase claims as unverified until exercised on a real device.
 - Pin only package versions verified from PyPI or pub.dev, and document any unverified optional model path instead of guessing.
+## Completion record
+
+- **Task A:** Corrected the false Flutter 3.27.4 attribution, ran and deleted the bounded modern-toolchain experiment branch, and updated ADRs/canonical instructions from the solver evidence.
+- **Task B:** Added permission-safe scanner/reminder behavior, diagnostics, physical-device smoke steps, cleartext dev configuration, and verified split APK artifacts.
+- **Task C:** Added `backend/service` with real classical CV, burst fusion, heuristic regions, PaddleOCR, CLI evaluation tooling, and a real synthetic PaddleOCR smoke result; `backend/mock` and `openapi.yaml` remain intact.
+- **Task D:** Added the dataset JSON Schema/example, offline labelling helper, SKU-disjoint manifest builder, collection protocol, and tests.
+- **Final gate:** `dart format .`, `flutter analyze`, and 131 Flutter tests passed; mock (2), service (24), and dataset (3) tests passed after the documentation pass.

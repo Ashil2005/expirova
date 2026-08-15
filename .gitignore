@@ -1,4 +1,4 @@
-﻿# Miscellaneous
+# Miscellaneous
 *.class
 *.log
 *.pyc
@@ -52,3 +52,7 @@ app.*.map.json
 .env
 .env.*
 !.env.example
+# Local research data and model artifacts
+/data/
+/results/
+/backend/service/models/

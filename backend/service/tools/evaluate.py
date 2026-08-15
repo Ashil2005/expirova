@@ -143,9 +143,10 @@ def _load_records(predictions_path: Path, labels_path: Path) -> list[EvaluationR
         sample_id = str(label["sample_id"])
         prediction = predictions.get(sample_id, {})
         truth = label.get("ground_truth", {})
-        expiry = truth.get("expiry", {}) if isinstance(truth, dict) else {}
-        reference_text = str(expiry.get("raw_text", ""))
-        reference_date = _optional_string(expiry.get("normalized_date"))
+        target_class = str(label.get("date_class") or _infer_truth_class(truth)).upper()
+        evidence = _truth_evidence(truth, target_class)
+        reference_text = str(evidence.get("raw_text") or "")
+        reference_date = _optional_string(evidence.get("normalized_date"))
         hypothesis_text = str(prediction.get("raw_text", ""))
         records.append(
             EvaluationRecord(
@@ -155,11 +156,29 @@ def _load_records(predictions_path: Path, labels_path: Path) -> list[EvaluationR
                 hypothesis_text=hypothesis_text,
                 reference_date=reference_date,
                 predicted_date=_optional_string(prediction.get("normalized_date")),
-                reference_class=str(label.get("date_class", "EXP")).upper(),
+                reference_class=target_class,
                 predicted_class=str(prediction.get("predicted_class", _classify_text(hypothesis_text))).upper(),
             )
         )
     return records
+
+
+def _truth_evidence(truth: object, target_class: str) -> dict[str, object]:
+    if not isinstance(truth, dict):
+        return {}
+    field = {"EXP": "expiry", "MFG": "manufacturing", "BATCH": "lot", "LOT": "lot"}.get(target_class)
+    evidence = truth.get(field, {}) if field else {}
+    return evidence if isinstance(evidence, dict) else {}
+
+
+def _infer_truth_class(truth: object) -> str:
+    if not isinstance(truth, dict):
+        return "REJECTED"
+    for label, field in (("EXP", "expiry"), ("MFG", "manufacturing"), ("LOT", "lot")):
+        evidence = truth.get(field)
+        if isinstance(evidence, dict) and evidence.get("raw_text"):
+            return label
+    return "REJECTED"
 
 
 def _read_jsonl(path: Path) -> list[dict[str, object]]:
