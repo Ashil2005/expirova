@@ -14,16 +14,17 @@ This is the dependency-ordered work remaining after the Phase 9 service and data
 
 **Files touched:** `docs/DEVICE-SMOKE-TEST.md`, `docs/STATE.md`, `docs/BACKLOG.md` if a defect is found, and only focused code/tests needed to fix a reproduced defect.
 
-**Acceptance criteria:** Record pass/fail for install, permissions, preview, guidance, barcode, burst, on-device OCR, LAN service escalation, confirmation, inventory persistence, restart persistence, reminder scheduling/reboot, and diagnostics. Include device model, Android version, backend URL, and failures.
+**Acceptance criteria:** Record pass/fail for install, permissions, preview, guidance, barcode, burst, on-device OCR, USB `adb reverse` local service escalation, confirmation, inventory persistence, restart persistence, reminder scheduling/reboot, and diagnostics. Include device model, Android version, backend URL, and failures. Also track open device-readiness items in `docs/BACKLOG.md` (camera analyzer ~5fps throttle for GC churn, camera HAL 1280x720 three-use-case stream config, and `android:enableOnBackInvokedCallback`).
 
 **Verification:**
 
 ```powershell
-flutter run --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://<LAN-IP>:8000 --dart-define=ENABLE_FIREBASE=false
+adb reverse tcp:8000 tcp:8000
+flutter run --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://127.0.0.1:8000 --dart-define=ENABLE_FIREBASE=false
 flutter test integration_test/scan_flow_test.dart
 ```
 
-Use a physical phone for camera/ML Kit/notification claims. An emulator is not evidence for those paths.
+Re-run `adb reverse tcp:8000 tcp:8000` after every USB replug (LAN IP + firewall does not work on this workstation; `10.0.2.2` is emulator-only). Use a physical phone for camera/ML Kit/notification claims. An emulator is not evidence for those paths.
 
 ## 2. Collect and label the real product dataset - L
 
@@ -74,6 +75,7 @@ Push-Location backend/service
 $env:EXPIRO_OCR_ENGINE = 'fake'
 .\.venv\Scripts\python.exe -m unittest tests.test_preprocess -v
 Pop-Location
+Remove-Item Env:EXPIRO_OCR_ENGINE -ErrorAction SilentlyContinue
 ```
 
 ### 5. Validate and improve multi-frame fusion - M
@@ -91,6 +93,7 @@ Push-Location backend/service
 $env:EXPIRO_OCR_ENGINE = 'fake'
 .\.venv\Scripts\python.exe -m unittest tests.test_fusion tests.test_recognition -v
 Pop-Location
+Remove-Item Env:EXPIRO_OCR_ENGINE -ErrorAction SilentlyContinue
 ```
 
 ### 6. Train and serve YOLOv8 date-panel detection - XL
@@ -112,6 +115,7 @@ Push-Location backend/service
 $env:EXPIRO_OCR_ENGINE = 'fake'
 .\.venv\Scripts\python.exe -m unittest tests.test_regions tests.test_api -v
 Pop-Location
+Remove-Item Env:EXPIRO_OCR_ENGINE -ErrorAction SilentlyContinue
 ```
 
 ### 7. Validate PaddleOCR handoff and date semantics - M
@@ -150,18 +154,23 @@ flutter test test/features/recognition test/features/validation
 
 **Files touched:** deployment/container configuration, service configuration/auth modules, `backend/service/app/main.py`, API tests, privacy/retention documentation, and `docs/STATE.md`.
 
-**Acceptance criteria:** Add request size/time/concurrency limits, authenticated station/mobile access, CORS policy, health/model-version readiness, structured request IDs, persistent feedback storage, image retention/deletion policy, prewarmed model cache, and a staging URL. Profile the actual endpoint under burst load before pointing a phone demo at it.
+**Acceptance criteria:** Add PaddleOCR singleton caching (~50s/burst synthetic observation must be profiled and reduced), request size/time/concurrency limits, authenticated station/mobile access, CORS policy, health/model-version readiness, structured request IDs, persistent feedback storage, image retention/deletion policy, prewarmed model cache, and a staging URL. Profile the actual endpoint under burst load before pointing a phone demo at it.
 
 **Verification:**
 
 ```powershell
 Push-Location backend/service
+$env:EXPIRO_OCR_ENGINE = 'fake'
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+Pop-Location
+Remove-Item Env:EXPIRO_OCR_ENGINE -ErrorAction SilentlyContinue
+
+Push-Location backend/service
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 Pop-Location
 ```
 
-Then run the real-phone cloud escalation step in `docs/DEVICE-SMOKE-TEST.md` against the staging/LAN service.
+Then run the real-phone cloud escalation step in `docs/DEVICE-SMOKE-TEST.md` against the staging or USB `adb reverse` (`http://127.0.0.1:8000`) service.
 
 ## Product and platform hardening
 
@@ -220,6 +229,16 @@ idf.py build flash monitor
 dart format .
 flutter analyze
 flutter test
-Push-Location backend/mock; python -m unittest discover -s tests -v; Pop-Location
-Push-Location backend/service; .\.venv\Scripts\python.exe -m unittest discover -s tests -v; Pop-Location
+
+Push-Location backend/mock
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+Pop-Location
+
+Push-Location backend/service
+$env:EXPIRO_OCR_ENGINE = 'fake'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+Pop-Location
+Remove-Item Env:EXPIRO_OCR_ENGINE -ErrorAction SilentlyContinue
+
+backend\service\.venv\Scripts\python.exe -m unittest discover -s dataset\tests -v
 ```
