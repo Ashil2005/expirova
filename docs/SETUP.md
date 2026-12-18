@@ -139,7 +139,14 @@ With an emulator running, execute from the repository root:
 flutter run --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://10.0.2.2:8000 --dart-define=ENABLE_FIREBASE=false
 ```
 
-`10.0.2.2` reaches the host only from the standard Android emulator. For a physical phone, replace it with the workstation's reachable LAN IP and ensure the firewall permits port 8000. The `dev` manifest permits cleartext HTTP for that local development path; staging and production do not.
+`10.0.2.2` reaches the host only from the standard Android emulator. For a USB-connected physical phone, forward port 8000 with `adb reverse` (re-run after every USB replug; LAN IP + firewall does not work on the verification workstation):
+
+```powershell
+adb reverse tcp:8000 tcp:8000
+flutter run --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://127.0.0.1:8000 --dart-define=ENABLE_FIREBASE=false
+```
+
+The `dev` manifest permits cleartext HTTP for that local development path; staging and production do not.
 
 Development intentionally selects Firebase fakes with `ENABLE_FIREBASE=false`, so no Firebase project is required for first boot.
 
@@ -175,21 +182,24 @@ flutter analyze
 flutter test
 
 Push-Location backend/mock
-python -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 Pop-Location
 
 Push-Location backend/service
 $env:EXPIRO_OCR_ENGINE = 'fake'
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 Pop-Location
+Remove-Item Env:EXPIRO_OCR_ENGINE -ErrorAction SilentlyContinue
 
 backend\service\.venv\Scripts\python.exe -m unittest discover -s dataset\tests -v
 ```
 
-Build the directly installable arm64 dev-demo artifact with (replace `<LAN-IP>` with the workstation address; use `10.0.2.2` only when the target is an emulator):
+Always clear `EXPIRO_OCR_ENGINE` after running service tests: a leftover `EXPIRO_OCR_ENGINE=fake` silently invalidates subsequent real-OCR experiments.
+
+Build the directly installable arm64 dev-demo artifact for a USB-connected physical phone (run `adb reverse tcp:8000 tcp:8000` after every USB replug; use `10.0.2.2` only when the target is an emulator):
 
 ```powershell
-flutter build apk --debug --split-per-abi --target-platform android-arm64 --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://<LAN-IP>:8000 --dart-define=ENABLE_FIREBASE=false
+flutter build apk --debug --split-per-abi --target-platform android-arm64 --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://127.0.0.1:8000 --dart-define=ENABLE_FIREBASE=false
 ```
 
 Run the Android integration test only with an emulator/device attached:
@@ -205,7 +215,7 @@ flutter test integration_test/scan_flow_test.dart
 | `flutter pub get` rejects the SDK | Run `flutter --version`; use Flutter 3.38.4/Dart 3.10.3 or another Flutter carrying Dart 3.10.3+. |
 | Gradle cannot find Java | Set `JAVA_HOME` to JDK 17 and run `flutter config --jdk-dir="$env:JAVA_HOME"`. |
 | D8/Kotlin build failure or 512 MB heap | Keep `android/gradle.properties` UTF-8 without a BOM. It intentionally sets a 4 GB heap, two workers, and disables Kotlin incremental compilation. |
-| Mock/service is unreachable from emulator | Use `http://10.0.2.2:8000`, bind Uvicorn to `0.0.0.0`, and check the host firewall. |
+| Mock/service is unreachable from emulator or phone | Use `http://10.0.2.2:8000` on an Android emulator. On a USB-connected physical phone, run `adb reverse tcp:8000 tcp:8000` (re-run after every USB replug; LAN IP + firewall does not work here) and use `http://127.0.0.1:8000`. Run only one backend on port 8000. |
 | PaddleOCR first request is slow/fails | Ensure internet access for the initial model download, keep `EXPIRO_OCR_ENGINE` unset, and read the typed `ocr_error` in service metadata. The verified Windows configuration disables oneDNN internally. |
 | Camera preview fails | Use a physical Android device and grant camera permission. This path has not been hardware-tested in this repository. |
 | Google Sign-In/Firebase fails | Leave `ENABLE_FIREBASE=false` for dev, or configure Firebase/SHA fingerprints. `google_sign_in` is v6.3.0; do not use v7 examples without ADR 0016 approval. |

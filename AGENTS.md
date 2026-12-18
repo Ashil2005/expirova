@@ -2,6 +2,8 @@
 
 Expiro is an offline-first expiry-date recovery capstone. The Flutter app captures a five-to-ten-frame package burst, applies barcode context and confidence-aware pure-Dart validation, and stores confirmed inventory locally. `backend/mock` is the deterministic FastAPI contract fixture; `backend/service` is the real local classical-CV, burst-fusion, heuristic-region, and PaddleOCR service; `firmware/esp32_scan_station` is an ESP32-S3/OV5640/cross-polarized LED station skeleton. No trained Expiro YOLO detector, super-resolution model, deployed service, or hardware evaluation exists yet.
 
+Antigravity reads this file; repeatable procedures live in `.agents/workflows/`.
+
 ## Read first
 
 1. `docs/STATE.md` for verified versus unverified behavior.
@@ -120,13 +122,20 @@ Push-Location backend/service
 
 The real service uses `PaddleOcrEngine` by default. The first real request may download models to the user's PaddleX cache. `EXPIRO_OCR_ENGINE=fake` is only for CI/interface tests; do not use it for experiments. Its Windows CPU configuration intentionally uses `engine="paddle"`, `enable_mkldnn=False`, and `enable_cinn=False` because the default oneDNN path failed locally.
 
-Run the Android `dev` flavor in another terminal:
+Run the Android `dev` flavor in another terminal (Android emulator):
 
 ```powershell
 flutter run --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://10.0.2.2:8000 --dart-define=ENABLE_FIREBASE=false
 ```
 
-`FLAVOR`, `API_BASE_URL`, and `ENABLE_FIREBASE` are required development defines. `10.0.2.2` is only for the Android emulator; use the workstation LAN address on a physical device. Firebase-enabled runs additionally need either uncommitted native Firebase files or all of `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_MESSAGING_SENDER_ID`, and `FIREBASE_PROJECT_ID` Dart defines.
+For a USB-connected physical Android device, forward port 8000 with `adb reverse` (re-run after every USB replug; LAN IP + firewall does not work on this workstation, and `10.0.2.2` is emulator-only):
+
+```powershell
+adb reverse tcp:8000 tcp:8000
+flutter run --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://127.0.0.1:8000 --dart-define=ENABLE_FIREBASE=false
+```
+
+`FLAVOR`, `API_BASE_URL`, and `ENABLE_FIREBASE` are required development defines. Firebase-enabled runs additionally need either uncommitted native Firebase files or all of `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_MESSAGING_SENDER_ID`, and `FIREBASE_PROJECT_ID` Dart defines.
 
 ## Repository map
 
@@ -164,16 +173,19 @@ flutter analyze
 flutter test
 
 Push-Location backend/mock
-python -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 Pop-Location
 
 Push-Location backend/service
 $env:EXPIRO_OCR_ENGINE = 'fake'
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 Pop-Location
+Remove-Item Env:EXPIRO_OCR_ENGINE -ErrorAction SilentlyContinue
 
 backend\service\.venv\Scripts\python.exe -m unittest discover -s dataset\tests -v
 ```
+
+Always clear `EXPIRO_OCR_ENGINE` after running service tests: a leftover `EXPIRO_OCR_ENGINE=fake` silently invalidates subsequent real-OCR experiments.
 
 For Android-facing changes also build the dev APK:
 
@@ -192,5 +204,5 @@ For real OCR changes, run a deliberate `PaddleOcrEngine` smoke inference and doc
 - **Real service is slow:** current timing is only a synthetic workstation observation. Profile real burst latency, model warmup, and concurrency before demo/deployment claims.
 - **Camera, ML Kit, TTS, notifications, or Google Sign-In fails:** these paths require a physical Android device and project-specific permissions/configuration. They remain hardware-unverified.
 - **The scan-flow integration test does not start:** start an Android emulator or attach a device first. It uses service-level fakes and is not proof of camera or ML Kit behavior.
-- **The app cannot reach a backend:** use `10.0.2.2` only from an Android emulator, not a physical device or desktop browser. Run mock and service on separate ports if both are needed.
+- **The app cannot reach a backend:** `10.0.2.2` works only from an Android emulator. On a USB-connected physical device, run `adb reverse tcp:8000 tcp:8000` (re-run after every USB replug; LAN IP + firewall does not work here) and launch with `flutter run --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://127.0.0.1:8000 --dart-define=ENABLE_FIREBASE=false`. Run only one backend on port 8000.
 - **Recognition appears implausibly successful:** determine whether `API_BASE_URL` targets `backend/mock` or `backend/service`; mock evidence is deterministic and never a research result.

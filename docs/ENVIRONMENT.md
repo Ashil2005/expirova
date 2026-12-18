@@ -94,13 +94,13 @@ Note (2026-12): repo moved to D:\fluter\Expriova (cross-drive separation from th
 
 The arm64-only debug artifact is `115.11 MiB` (51.05% smaller than the original universal debug APK). The arm64 release file is the honest **target-device delivery artifact size** for a modern arm64 Android phone: `41.50 MiB`, an 82.35% reduction from the old universal debug APK. Physical-device installed-storage usage has **not** been measured, so this repository does not claim a more precise installed footprint. The checked arm64 release is intentionally unsigned (`apksigner verify` reports no signature); install the debug arm64 artifact for a demo or sign a release APK locally with an uncommitted keystore.
 
-Use a split build for a physical phone. This SDK accepts the following arm64-only command:
+Use a split build for a USB-connected physical phone (pair with `adb reverse tcp:8000 tcp:8000`, re-run after every USB replug; LAN IP + firewall does not work here, and `10.0.2.2` is emulator-only). This SDK accepts the following arm64-only command:
 
 ```powershell
-flutter build apk --release --split-per-abi --target-platform android-arm64 --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://<LAN-IP>:8000 --dart-define=ENABLE_FIREBASE=false
+flutter build apk --release --split-per-abi --target-platform android-arm64 --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://127.0.0.1:8000 --dart-define=ENABLE_FIREBASE=false
 ```
 
-The produced path is `build/app/outputs/flutter-apk/app-arm64-v8a-dev-release.apk`. Use `--debug` in the same command when a locally signed, directly installable student-demo build is required. The `dev` Android manifest alone permits cleartext HTTP so a physical phone can reach a workstation FastAPI service on its LAN address; `staging` and `prod` do not opt into that exception.
+The produced path is `build/app/outputs/flutter-apk/app-arm64-v8a-dev-release.apk`. Use `--debug` in the same command when a locally signed, directly installable student-demo build is required. For live development on a physical phone, run `adb reverse tcp:8000 tcp:8000` and `flutter run --flavor dev --dart-define=FLAVOR=dev --dart-define=API_BASE_URL=http://127.0.0.1:8000 --dart-define=ENABLE_FIREBASE=false`. The `dev` Android manifest alone permits cleartext HTTP for local development; `staging` and `prod` do not opt into that exception.
 
 ### ML Kit packaging result
 
