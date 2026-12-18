@@ -37,6 +37,8 @@ The first line of `android/gradle.properties` had a UTF-8 byte-order mark, so Gr
 
 The Flutter directory name still contains `flutter_windows_3.27.4-stable`, but `flutter doctor -v` proves that its installed SDK contents are Flutter 3.38.4. Do not infer the SDK version from the directory name.
 
+Note (2026-12): repo moved to D:\fluter\Expriova (cross-drive separation from the C: Pub cache remains, so `kotlin.incremental=false` stays in place).
+
 ## Full `flutter doctor -v` output
 
 ```text

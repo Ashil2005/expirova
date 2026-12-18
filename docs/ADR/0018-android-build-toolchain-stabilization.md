@@ -16,3 +16,5 @@ Pin `flutter_timezone` to 5.1.0. Its Android module declares AGP 7.3.0 and Kotli
 ## Consequences
 
 A clean dev debug APK now builds on the verified environment. The project retains a known plugin/toolchain risk: future timezone-plugin, Kotlin, or Flutter upgrades must rerun the APK build from a clean state and revisit the incremental-cache workaround. The pin does not make the plugin's nested legacy buildscript ideal; it makes the currently verified behavior reproducible.
+
+Note (2026-12): repo moved to D:\fluter\Expriova. Cross-drive separation with the C: Pub cache remains, so `kotlin.incremental=false` is still kept.
